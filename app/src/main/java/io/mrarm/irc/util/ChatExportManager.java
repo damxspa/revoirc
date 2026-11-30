@@ -67,7 +67,12 @@ public class ChatExportManager {
     }
 
     private static final ExecutorService sExportExecutor = Executors.newSingleThreadExecutor(r -> {
-        Thread t = new Thread(r, "IRC-Chat-Exporter");
+        Thread t = new Thread(() -> {
+            if (Looper.myLooper() == null) {
+                Looper.prepare();
+            }
+            r.run();
+        }, "IRC-Chat-Exporter");
         t.setDaemon(true);
         return t;
     });
