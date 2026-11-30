@@ -2,6 +2,7 @@ package io.mrarm.irc.util.theme;
 
 import android.content.Context;
 import android.os.Build;
+import android.util.Log;
 
 import java.io.BufferedOutputStream;
 import java.io.ByteArrayOutputStream;
@@ -128,13 +129,16 @@ public class ThemeResourceFileBuilder {
         File[] files = dir.listFiles();
         if (files == null)
             return;
-        for (File file : files)
-            file.delete();
+        for (File file : files) {
+            if (!file.delete())
+                Log.w("ThemeResourceFile", "Failed to delete old theme file: " + file.getPath());
+        }
     }
 
     public static File createThemeZipFile(Context context, ResTable resTable) {
         File dir = getThemesDir(context);
-        dir.mkdirs();
+        if (!dir.exists() && !dir.mkdirs())
+            Log.w("ThemeResourceFile", "Failed to create themes dir: " + dir.getPath());
         deleteOldThemeFiles(dir);
         File file = new File(dir, "theme." + sessionThemeIndex +  ".zip");
         buildThemeZipFile(file, resTable);

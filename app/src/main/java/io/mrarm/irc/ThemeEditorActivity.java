@@ -54,6 +54,28 @@ public class ThemeEditorActivity extends ThemedActivity {
 
     private SectionsPagerAdapter mSectionsPagerAdapter;
 
+    private final androidx.activity.result.ActivityResultLauncher<Intent> mExportLauncher =
+            registerForActivityResult(
+                    new androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+                    result -> {
+                        Intent data = result.getData();
+                        if (data == null || data.getData() == null)
+                            return;
+                        try {
+                            Uri uri = data.getData();
+                            try (ParcelFileDescriptor desc = getContentResolver().openFileDescriptor(uri, "w")) {
+                                if (desc != null) {
+                                    try (BufferedWriter wr = new BufferedWriter(new FileWriter(desc.getFileDescriptor()))) {
+                                        ThemeManager.getInstance(this).exportTheme(getThemeInfo(), wr);
+                                    }
+                                }
+                            }
+                        } catch (IOException e) {
+                            Log.e("ThemeEditorActivity", "Export failed", e);
+                            Toast.makeText(this, R.string.error_generic, Toast.LENGTH_SHORT).show();
+                        }
+                    });
+
     private Toolbar mToolbar;
     private ViewPager mViewPager;
     private TabLayout mTabLayout;
@@ -120,32 +142,9 @@ public class ThemeEditorActivity extends ThemedActivity {
             intent.addCategory(Intent.CATEGORY_OPENABLE);
             intent.setType("application/x-mrarm-irc-theme");
             intent.putExtra(Intent.EXTRA_TITLE, getThemeInfo().name + ".irctheme");
-            startActivityForResult(intent, REQUEST_CODE_EXPORT);
+            mExportLauncher.launch(intent);
         }
         return super.onOptionsItemSelected(item);
-    }
-
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        if (requestCode == REQUEST_CODE_EXPORT) {
-            if (data == null || data.getData() == null)
-                return;
-            try {
-                Uri uri = data.getData();
-                try (ParcelFileDescriptor desc = getContentResolver().openFileDescriptor(uri, "w")) {
-                    if (desc != null) {
-                        try (BufferedWriter wr = new BufferedWriter(new FileWriter(desc.getFileDescriptor()))) {
-                            ThemeManager.getInstance(this).exportTheme(getThemeInfo(), wr);
-                        }
-                    }
-                }
-            } catch (IOException e) {
-                e.printStackTrace();
-                Toast.makeText(this, R.string.error_generic, Toast.LENGTH_SHORT).show();
-            }
-            return;
-        }
-        super.onActivityResult(requestCode, resultCode, data);
     }
 
     @Override

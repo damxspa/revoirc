@@ -755,7 +755,8 @@ public class StorageSettingsAdapter extends RecyclerView.Adapter<RecyclerView.Vi
                         if (file.getName().endsWith(".db")) {
                             SettingsHelper.deleteSQLiteDatabase(file);
                         } else if (file.exists()) {
-                            file.delete();
+                            if (!file.delete())
+                                Log.w("StorageSettingsAdapter", "Failed to delete file: " + file.getPath());
                         }
                     }
                 }
@@ -763,7 +764,8 @@ public class StorageSettingsAdapter extends RecyclerView.Adapter<RecyclerView.Vi
                 if (dir.getName().endsWith(".db")) {
                     SettingsHelper.deleteSQLiteDatabase(dir);
                 } else if (dir.exists()) {
-                    dir.delete();
+                    if (!dir.delete())
+                        Log.w("StorageSettingsAdapter", "Failed to delete dir: " + dir.getPath());
                 }
             }
         }
@@ -776,9 +778,12 @@ public class StorageSettingsAdapter extends RecyclerView.Adapter<RecyclerView.Vi
             ServerConnectionManager mgr = ServerConnectionManager.getInstance(ctx);
             if (mgr != null)
                 mgr.disconnectAndRemoveAllConnections(true);
-            else
-                new File(ctx.getFilesDir(),
-                        ServerConnectionManager.CONNECTED_SERVERS_FILE_PATH).delete();
+            else {
+                File connectedServersFile = new File(ctx.getFilesDir(),
+                        ServerConnectionManager.CONNECTED_SERVERS_FILE_PATH);
+                if (connectedServersFile.exists() && !connectedServersFile.delete())
+                    Log.w("StorageSettingsAdapter", "Failed to delete connected servers file");
+            }
             ServerConfigManager.getInstance(ctx).deleteAllServers(true);
             NotificationRuleManager.getUserRules(ctx).clear();
             CommandAliasManager.getInstance(ctx).getUserAliases().clear();

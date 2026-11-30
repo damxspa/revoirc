@@ -137,6 +137,7 @@ public class IRCApplication extends Application implements Application.ActivityL
         storageManager.destroy();
         IRCService.stop(this);
         ServerConnectionInfo.shutdownDnsExecutor();
+        DCCManager.clearInstance();
         shutdownAllCloseables();
         return true;
     }

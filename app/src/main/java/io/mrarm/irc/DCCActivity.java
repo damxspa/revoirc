@@ -16,6 +16,23 @@ public class DCCActivity extends ThemedActivity {
 
     private static final int REQUEST_CODE_PICK_CUSTOM_DIRECTORY = 3;
 
+    private final androidx.activity.result.ActivityResultLauncher<Intent> mCustomDirLauncher =
+            registerForActivityResult(
+                    new androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+                    result -> {
+                        Intent data = result.getData();
+                        if (data != null && data.getData() != null) {
+                            getContentResolver().takePersistableUriPermission(data.getData(),
+                                    Intent.FLAG_GRANT_READ_URI_PERMISSION |
+                                            Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+
+                            Log.d("DCCActivity", "Picked custom directory: " + data.getData());
+                            DCCManager dccManager = DCCManager.getInstance(this);
+                            dccManager.setAlwaysUseApplicationDownloadDirectory(false);
+                            dccManager.setOverrideDownloadDirectory(data.getData(), false);
+                        }
+                    });
+
     private RecyclerView mRecyclerView;
     private DCCTransferListAdapter mAdapter;
     private DCCManager.ActivityDialogHandler mDCCDialogHandler =
@@ -82,7 +99,7 @@ public class DCCActivity extends ThemedActivity {
                         } else if (which == 2) {
                             Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE);
                             intent.addFlags(Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-                            startActivityForResult(intent, REQUEST_CODE_PICK_CUSTOM_DIRECTORY);
+                            mCustomDirLauncher.launch(intent);
                         }
                         i.dismiss();
                     })
@@ -95,18 +112,6 @@ public class DCCActivity extends ThemedActivity {
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        if (requestCode == REQUEST_CODE_PICK_CUSTOM_DIRECTORY && data != null &&
-                data.getData() != null) {
-            getContentResolver().takePersistableUriPermission(data.getData(),
-                    Intent.FLAG_GRANT_READ_URI_PERMISSION |
-                            Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
-
-            Log.d("DCCActivity", "Picked custom directory: " + data.getData());
-            DCCManager dccManager = DCCManager.getInstance(this);
-            dccManager.setAlwaysUseApplicationDownloadDirectory(false);
-            dccManager.setOverrideDownloadDirectory(data.getData(), false);
-            return;
-        }
         mDCCDialogHandler.onActivityResult(requestCode, resultCode, data);
         super.onActivityResult(requestCode, resultCode, data);
     }

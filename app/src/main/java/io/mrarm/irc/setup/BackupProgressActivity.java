@@ -36,6 +36,47 @@ public class BackupProgressActivity extends SetupProgressActivity {
     private File mBackupFile;
     private final ExecutorService mExecutor = new PoolSerialExecutor();
 
+    private final androidx.activity.result.ActivityResultLauncher<Intent> mBackupFileLauncher =
+            registerForActivityResult(
+                    new androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+                    result -> {
+                        Intent data = result.getData();
+                        if (data != null && data.getData() != null) {
+                            try {
+                                Uri uri = data.getData();
+                                if (mRestoreMode) {
+                                    ParcelFileDescriptor desc = getContentResolver().openFileDescriptor(uri, "r");
+                                    mBackupFile = new File(getCacheDir(), "temp-backup.zip");
+                                    mBackupFile.deleteOnExit();
+                                    FileInputStream fis = new FileInputStream(desc.getFileDescriptor());
+                                    FileOutputStream fos = new FileOutputStream(mBackupFile);
+                                    mExecutor.execute(new CopyFileTask(this, new CopyRequest(fis, fos, desc)));
+                                } else {
+                                    ParcelFileDescriptor desc = getContentResolver().openFileDescriptor(uri, "w");
+                                    FileOutputStream fos = new FileOutputStream(desc.getFileDescriptor());
+                                    FileInputStream fis = new FileInputStream(mBackupFile);
+                                    mExecutor.execute(new CopyFileTask(this, new CopyRequest(fis, fos, desc)));
+                                }
+                            } catch (IOException e) {
+                                android.util.Log.e("BackupProgressActivity", "Failed to process backup file result", e);
+                                setDone(R.string.error_generic);
+                            }
+                        } else {
+                            cancel();
+                        }
+                    });
+
+    private final androidx.activity.result.ActivityResultLauncher<Intent> mBackupPasswordLauncher =
+            registerForActivityResult(
+                    new androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+                    result -> {
+                        if (result.getResultCode() == BackupPasswordActivity.RESULT_CODE_PASSWORD && result.getData() != null) {
+                            startRestoreTask(result.getData().getStringExtra(BackupPasswordActivity.RET_PASSWORD));
+                        } else {
+                            cancel();
+                        }
+                    });
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -71,7 +112,7 @@ public class BackupProgressActivity extends SetupProgressActivity {
         Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType(MimeTypeMap.getSingleton().getMimeTypeFromExtension("zip"));
-        startActivityForResult(intent, BACKUP_FILE_REQUEST_CODE);
+        mBackupFileLauncher.launch(intent);
         setSlideAnimation(false);
     }
 
@@ -86,7 +127,7 @@ public class BackupProgressActivity extends SetupProgressActivity {
         intent.setType(MimeTypeMap.getSingleton().getMimeTypeFromExtension("zip"));
         String date = new SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(new Date());
         intent.putExtra(Intent.EXTRA_TITLE, "irc-client-backup-" + date + ".zip");
-        startActivityForResult(intent, BACKUP_FILE_REQUEST_CODE);
+        mBackupFileLauncher.launch(intent);
         setSlideAnimation(false);
     }
 
@@ -99,7 +140,7 @@ public class BackupProgressActivity extends SetupProgressActivity {
             Intent intent = new Intent(BackupProgressActivity.this, BackupPasswordActivity.class);
             intent.putExtra(BackupPasswordActivity.ARG_RESTORE_MODE, true);
             intent.putExtra(BackupPasswordActivity.ARG_WAS_INVALID, true);
-            startActivityForResult(intent, BACKUP_PASSWORD_REQUEST_CODE);
+            mBackupPasswordLauncher.launch(intent);
         }
     }
 
@@ -107,12 +148,13 @@ public class BackupProgressActivity extends SetupProgressActivity {
         if (success) {
             if (mRestoreMode) {
                 if (!BackupManager.verifyBackupDetailed(this, mBackupFile).isValid) {
-                    mBackupFile.delete();
+                    if (!mBackupFile.delete())
+                        android.util.Log.w("BackupProgressActivity", "Failed to delete invalid backup file");
                     setDone(R.string.backup_restore_invalid);
                 } else if (BackupManager.isBackupPasswordProtected(mBackupFile)) {
                     Intent intent = new Intent(BackupProgressActivity.this, BackupPasswordActivity.class);
                     intent.putExtra(BackupPasswordActivity.ARG_RESTORE_MODE, true);
-                    startActivityForResult(intent, BACKUP_PASSWORD_REQUEST_CODE);
+                    mBackupPasswordLauncher.launch(intent);
                 } else {
                     startRestoreTask(null);
                 }
@@ -133,8 +175,10 @@ public class BackupProgressActivity extends SetupProgressActivity {
     }
 
     public void cancel() {
-        if (mBackupFile != null)
-            mBackupFile.delete();
+        if (mBackupFile != null && mBackupFile.exists()) {
+            if (!mBackupFile.delete())
+                android.util.Log.w("BackupProgressActivity", "Failed to delete backup file on cancel");
+        }
         setDone(mRestoreMode ? R.string.backup_restore_cancelled : R.string.backup_cancelled);
         setSlideAnimation(true);
     }
@@ -142,37 +186,6 @@ public class BackupProgressActivity extends SetupProgressActivity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == BACKUP_FILE_REQUEST_CODE) {
-            if (data != null && data.getData() != null) {
-                try {
-                    Uri uri = data.getData();
-                    if (mRestoreMode) {
-                        ParcelFileDescriptor desc = getContentResolver().openFileDescriptor(uri, "r");
-                        mBackupFile = new File(getCacheDir(), "temp-backup.zip");
-                        mBackupFile.deleteOnExit();
-                        FileInputStream fis = new FileInputStream(desc.getFileDescriptor());
-                        FileOutputStream fos = new FileOutputStream(mBackupFile);
-                        mExecutor.execute(new CopyFileTask(this, new CopyRequest(fis, fos, desc)));
-                    } else {
-                        ParcelFileDescriptor desc = getContentResolver().openFileDescriptor(uri, "w");
-                        FileOutputStream fos = new FileOutputStream(desc.getFileDescriptor());
-                        FileInputStream fis = new FileInputStream(mBackupFile);
-                        mExecutor.execute(new CopyFileTask(this, new CopyRequest(fis, fos, desc)));
-                    }
-                } catch (IOException e) {
-                    e.printStackTrace();
-                    setDone(R.string.error_generic);
-                }
-            } else {
-                cancel();
-            }
-        } else if (requestCode == BACKUP_PASSWORD_REQUEST_CODE) {
-            if (resultCode == BackupPasswordActivity.RESULT_CODE_PASSWORD) {
-                startRestoreTask(data.getStringExtra(BackupPasswordActivity.RET_PASSWORD));
-            } else {
-                cancel();
-            }
-        }
     }
 
     private static class BackupRequest {
@@ -193,14 +206,15 @@ public class BackupProgressActivity extends SetupProgressActivity {
         @Override
         public void run() {
             File backupFile = new File(mContext.getCacheDir(), "temp-backup.zip");
-            if (backupFile.exists())
-                backupFile.delete();
+            if (backupFile.exists() && !backupFile.delete())
+                android.util.Log.w("BackupProgressActivity", "Failed to delete old temp backup file");
             backupFile.deleteOnExit(); // in case something fails
             try {
                 BackupManager.createBackup(mContext, backupFile, mRequest.password);
             } catch (IOException e) {
-                e.printStackTrace();
-                backupFile.delete();
+                android.util.Log.e("BackupProgressActivity", "Backup creation failed", e);
+                if (!backupFile.delete())
+                    android.util.Log.w("BackupProgressActivity", "Failed to delete temp backup file on error");
                 backupFile = null;
             }
             final File result = backupFile;
@@ -239,18 +253,22 @@ public class BackupProgressActivity extends SetupProgressActivity {
             int result;
             try {
                 BackupManager.restoreBackup(mContext, request.file, request.password);
-                if (request.deleteFile)
-                    request.file.delete();
+                if (request.deleteFile && request.file != null && request.file.exists()) {
+                    if (!request.file.delete())
+                        android.util.Log.w("BackupProgressActivity", "Failed to delete restore file");
+                }
                 result = RESULT_OK;
             } catch (IOException e) {
-                e.printStackTrace();
+                android.util.Log.e("BackupProgressActivity", "Restore failed", e);
                 if (e.getCause() != null && e.getCause() instanceof ZipException &&
                         ((ZipException) e.getCause()).getCode() == ZipExceptionConstants.WRONG_PASSWORD)
                     result = RESULT_INVALID_PASSWORD;
                 else
                     result = RESULT_ERROR;
-                if (request.deleteFile)
-                    request.file.delete();
+                if (request.deleteFile && request.file != null && request.file.exists()) {
+                    if (!request.file.delete())
+                        android.util.Log.w("BackupProgressActivity", "Failed to delete restore file on error");
+                }
             }
             final int finalResult = result;
             BackupProgressActivity activity = mActivity.get();

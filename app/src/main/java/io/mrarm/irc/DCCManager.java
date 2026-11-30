@@ -81,6 +81,14 @@ public class DCCManager implements DCCServerManager.UploadListener, DCCClient.Cl
         return sInstance;
     }
 
+    /**
+     * Releases the static reference so the manager can be garbage collected.
+     * Should be called during app shutdown.
+     */
+    public static synchronized void clearInstance() {
+        sInstance = null;
+    }
+
     private final Context mContext;
     private final SharedPreferences mPreferences;
     private final DCCServerManager mServer;

@@ -10,6 +10,7 @@ import androidx.core.app.NotificationCompat;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Iterator;
 
 import io.mrarm.irc.R;
 
@@ -36,7 +37,8 @@ public class WarningHelper {
     private static Context mAppContext;
     private static WeakReference<Activity> mActivityRef = new WeakReference<>(null);
 
-    private static final List<Warning> mWarnings = new ArrayList<>();
+    // Use WeakReference for warnings to allow GC when dismissed
+    private static final List<WeakReference<Warning>> mWarnings = new ArrayList<>();
 
     public static void setAppContext(Context context) {
         mAppContext = context;
@@ -45,8 +47,24 @@ public class WarningHelper {
     public static void setActivity(Activity activity) {
         Activity oldActivity = mActivityRef.get();
         mActivityRef = new WeakReference<>(activity);
+        // Clean up dismissed warnings first
+        cleanupDismissedWarnings();
         synchronized (mWarnings) {
-            for (Warning warning : mWarnings) {
+            Iterator<WeakReference<Warning>> iterator = mWarnings.iterator();
+            while (iterator.hasNext()) {
+                WeakReference<Warning> ref = iterator.next();
+                Warning warning = ref.get();
+                if (warning == null) {
+                    // Warning was GC'd, remove the reference
+                    iterator.remove();
+                    continue;
+                }
+                synchronized (warning) {
+                    if (warning.mDismissed) {
+                        // Already dismissed, will be cleaned up
+                        continue;
+                    }
+                }
                 if (activity != null) {
                     warning.showDialog(activity);
                     warning.dismissNotification(mAppContext);
@@ -69,7 +87,9 @@ public class WarningHelper {
                 if (warning.mDismissed)
                     return;
             }
-            mWarnings.add(warning);
+            // Clean up dismissed warnings periodically
+            cleanupDismissedWarnings();
+            mWarnings.add(new WeakReference<>(warning));
             Activity activity = mActivityRef.get();
             if (activity != null) {
                 activity.runOnUiThread(() -> {
@@ -83,9 +103,23 @@ public class WarningHelper {
         }
     }
 
-    private static void dismissWarning(Warning warning) {
+    private static void cleanupDismissedWarnings() {
         synchronized (mWarnings) {
-            mWarnings.remove(warning);
+            Iterator<WeakReference<Warning>> iterator = mWarnings.iterator();
+            while (iterator.hasNext()) {
+                WeakReference<Warning> ref = iterator.next();
+                Warning warning = ref.get();
+                if (warning == null) {
+                    // Warning was GC'd, remove the reference
+                    iterator.remove();
+                } else {
+                    synchronized (warning) {
+                        if (warning.mDismissed) {
+                            iterator.remove();
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -116,8 +150,8 @@ public class WarningHelper {
         public void dismiss() {
             synchronized (this) {
                 mDismissed = true;
-                dismissWarning(this);
             }
+            // Warning will be cleaned up by cleanupDismissedWarnings()
         }
 
         public void showNotification(Context context) {

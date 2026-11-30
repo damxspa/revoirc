@@ -55,7 +55,7 @@ public class ServerConnectionManager implements AutoCloseable {
     private final List<ConnectionsListener> mListeners = new ArrayList<>();
     private final List<ServerConnectionInfo.ChannelListChangeListener> mChannelsListeners = new ArrayList<>();
     private final List<ServerConnectionInfo.InfoChangeListener> mInfoListeners = new ArrayList<>();
-    private final Executor mSaveExecutor = Executors.newSingleThreadExecutor();
+    private final ExecutorService mSaveExecutor = Executors.newSingleThreadExecutor();
     private boolean mDestroying = false;
     private boolean mExecutorShutdown = false;
     // Scheduled executor for periodic cleanup of disconnected connections

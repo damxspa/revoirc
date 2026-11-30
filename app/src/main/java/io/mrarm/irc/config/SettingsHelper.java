@@ -26,6 +26,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
+import io.mrarm.irc.IRCApplication;
 import io.mrarm.irc.setting.ListWithCustomSetting;
 
 public class SettingsHelper implements SharedPreferences.OnSharedPreferenceChangeListener {
@@ -126,13 +127,30 @@ public class SettingsHelper implements SharedPreferences.OnSharedPreferenceChang
     private final Context mContext;
     private final SharedPreferences mPreferences;
 
-    private static final Map<String, List<SettingChangeCallback>> sListeners = new HashMap<>();
+    // Use WeakHashMap with WeakReference callbacks to prevent memory leaks
+    // Key: property name, Value: list of WeakReference<SettingChangeCallback>
+    private static final Map<String, List<WeakReference<SettingChangeCallback>>> sListeners = new WeakHashMap<>();
 
     public SettingsHelper(Context context) {
         mContext = context;
         mPreferences = context.getSharedPreferences(
                 context.getPackageName() + "_preferences", Context.MODE_PRIVATE);
         mPreferences.registerOnSharedPreferenceChangeListener(this);
+        // Register cleanup executor for proper shutdown
+        if (context.getApplicationContext() instanceof IRCApplication) {
+            IRCApplication app = (IRCApplication) context.getApplicationContext();
+            app.registerCloseable(() -> {
+                sCleanupExecutor.shutdown();
+                try {
+                    if (!sCleanupExecutor.awaitTermination(5, TimeUnit.SECONDS)) {
+                        sCleanupExecutor.shutdownNow();
+                    }
+                } catch (InterruptedException e) {
+                    sCleanupExecutor.shutdownNow();
+                    Thread.currentThread().interrupt();
+                }
+            });
+        }
     }
 
     public static SharedPreferences getPreferences() {
@@ -155,19 +173,32 @@ public class SettingsHelper implements SharedPreferences.OnSharedPreferenceChang
 
     public void clear() {
         for (File file : getCustomFiles()) {
-            if (file.exists())
-                file.delete();
+            if (file.exists() && !file.delete())
+                Log.w("SettingsHelper", "Failed to delete custom file: " + file.getPath());
         }
         mPreferences.edit().clear().apply();
     }
 
     @Override
     public void onSharedPreferenceChanged(SharedPreferences sharedPreferences, String key) {
-        synchronized (sListeners) {
-            List<SettingChangeCallback> listeners = sListeners.get(key);
-            if (listeners != null) {
-                for (SettingChangeCallback l : listeners)
-                    l.onSettingChanged(key);
+        List<WeakReference<SettingChangeCallback>> weakListeners = sListeners.get(key);
+        if (weakListeners != null) {
+            // Clean up dead references and call live callbacks
+            List<WeakReference<SettingChangeCallback>> alive = new ArrayList<>();
+            for (WeakReference<SettingChangeCallback> ref : weakListeners) {
+                SettingChangeCallback cb = ref.get();
+                if (cb != null) {
+                    cb.onSettingChanged(key);
+                    alive.add(ref);
+                }
+            }
+            // Update the list to only contain alive references
+            if (alive.size() != weakListeners.size()) {
+                if (alive.isEmpty()) {
+                    sListeners.remove(key);
+                } else {
+                    sListeners.put(key, alive);
+                }
             }
         }
     }
@@ -248,18 +279,21 @@ public class SettingsHelper implements SharedPreferences.OnSharedPreferenceChang
 
     public static class ListenerHandle {
 
-        private final Map<String, List<SettingChangeCallback>> mCallbacks = new HashMap<>();
+        private final Map<String, List<WeakReference<SettingChangeCallback>>> mCallbacks = new HashMap<>();
 
         private ListenerHandle() {
         }
 
         public ListenerHandle cancel() {
-            synchronized (sListeners) {
-                for (Map.Entry<String, List<SettingChangeCallback>> e : mCallbacks.entrySet()) {
-                    List<SettingChangeCallback> globalList = sListeners.get(e.getKey());
-                    if (globalList == null)
-                        continue;
-                    globalList.removeAll(e.getValue());
+            for (Map.Entry<String, List<WeakReference<SettingChangeCallback>>> e : mCallbacks.entrySet()) {
+                List<WeakReference<SettingChangeCallback>> globalList = sListeners.get(e.getKey());
+                if (globalList == null)
+                    continue;
+                // Remove all callbacks from this handle
+                globalList.removeAll(e.getValue());
+                // Clean up empty lists
+                if (globalList.isEmpty()) {
+                    sListeners.remove(e.getKey());
                 }
             }
             mCallbacks.clear();
@@ -267,20 +301,19 @@ public class SettingsHelper implements SharedPreferences.OnSharedPreferenceChang
         }
 
         public ListenerHandle listen(String property, SettingChangeCallback cb) {
-            synchronized (sListeners) {
-                List<SettingChangeCallback> globalList = sListeners.get(property);
-                if (globalList == null) {
-                    globalList = new ArrayList<>();
-                    sListeners.put(property, globalList);
-                }
-                globalList.add(cb);
+            WeakReference<SettingChangeCallback> weakCb = new WeakReference<>(cb);
+            List<WeakReference<SettingChangeCallback>> globalList = sListeners.get(property);
+            if (globalList == null) {
+                globalList = new ArrayList<>();
+                sListeners.put(property, globalList);
             }
-            List<SettingChangeCallback> localList = sListeners.get(property);
+            globalList.add(weakCb);
+            List<WeakReference<SettingChangeCallback>> localList = mCallbacks.get(property);
             if (localList == null) {
                 localList = new ArrayList<>();
-                sListeners.put(property, localList);
+                mCallbacks.put(property, localList);
             }
-            localList.add(cb);
+            localList.add(weakCb);
             return this;
         }
 

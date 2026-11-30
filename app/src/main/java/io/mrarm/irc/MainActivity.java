@@ -94,6 +94,86 @@ public class MainActivity extends ThemedActivity implements IRCApplication.ExitC
             new DCCManager.ActivityDialogHandler(this, REQUEST_CODE_DCC_FOLDER_PERMISSION,
                     REQUEST_CODE_DCC_STORAGE_PERMISSION);
 
+    private final androidx.activity.result.ActivityResultLauncher<Intent> mFileDccPicker =
+            registerForActivityResult(
+                    new androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+                    result -> {
+                        Intent data = result.getData();
+                        if (data != null && data.getData() != null) {
+                            Uri uri = data.getData();
+                            try {
+                                getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                            } catch (Exception ignored) {
+                            }
+                            String name = null;
+                            long size = -1;
+                            try (Cursor cursor = getContentResolver().query(uri, null, null, null, null)) {
+                                if (cursor != null && cursor.moveToFirst()) {
+                                    int nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                                    int sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE);
+                                    name = DCCUtils.escapeFilename(cursor.getString(nameIndex));
+                                    size = cursor.isNull(sizeIndex) ? -1 : cursor.getLong(sizeIndex);
+                                }
+                            }
+                            if (name == null)
+                                name = "file";
+
+                            Fragment currentFragment = getCurrentFragment();
+                            if (!(currentFragment instanceof ChatFragment)) {
+                                Toast.makeText(this, R.string.error_file_open, Toast.LENGTH_SHORT).show();
+                                return;
+                            }
+                            ChatFragment chatFragment = (ChatFragment) currentFragment;
+                            ServerConnectionInfo connInfo = chatFragment.getConnectionInfo();
+                            if (connInfo == null) {
+                                Toast.makeText(this, R.string.error_file_open, Toast.LENGTH_SHORT).show();
+                                return;
+                            }
+                            String channel = chatFragment.getCurrentChannel();
+                            try (ParcelFileDescriptor desc = getContentResolver().openFileDescriptor(uri, "r")) {
+                                if (desc == null)
+                                    throw new IOException();
+                                if (size == -1)
+                                    size = desc.getStatSize();
+
+                                String finalName = name;
+                                long finalSize = size;
+                                DCCServer.FileChannelFactory fileFactory = () -> {
+                                    ParcelFileDescriptor fd = getContentResolver().openFileDescriptor(uri, "r");
+                                    if (fd == null)
+                                        throw new IOException();
+                                    FileInputStream fis = null;
+                                    try {
+                                        fis = new FileInputStream(fd.getFileDescriptor()) {
+                                            @Override
+                                            public void close() throws IOException {
+                                                try {
+                                                    super.close();
+                                                } finally {
+                                                    fd.close();
+                                                }
+                                            }
+                                        };
+                                        return fis.getChannel().position(0);
+                                    } catch (IOException | RuntimeException e) {
+                                        if (fis != null) {
+                                            try {
+                                                fis.close();
+                                            } catch (IOException ignored) {
+                                            }
+                                        } else {
+                                            fd.close();
+                                        }
+                                        throw e;
+                                    }
+                                };
+                                DCCManager.getInstance(this).startUpload(connInfo, channel, fileFactory, finalName, finalSize);
+                            } catch (IOException e) {
+                                Toast.makeText(this, R.string.error_file_open, Toast.LENGTH_SHORT).show();
+                            }
+                        }
+                    });
+
     public static Intent getLaunchIntent(Context context, ServerConnectionInfo server, String channel, String messageId) {
         Intent intent = new Intent(context, MainActivity.class);
         if (server != null)
@@ -610,7 +690,7 @@ public class MainActivity extends ThemedActivity implements IRCApplication.ExitC
             Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
             intent.addCategory(Intent.CATEGORY_OPENABLE);
             intent.setType("*/*");
-            startActivityForResult(intent, REQUEST_CODE_PICK_FILE_DCC);
+            mFileDccPicker.launch(intent);
         } else if (id == R.id.action_members) {
             mDrawerLayout.openDrawer(GravityCompat.END);
         } else if (id == R.id.action_ignore_list) {
@@ -681,78 +761,6 @@ public class MainActivity extends ThemedActivity implements IRCApplication.ExitC
 
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        if (requestCode == REQUEST_CODE_PICK_FILE_DCC && data != null && data.getData() != null) {
-            Uri uri = data.getData();
-            try {
-                getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            } catch (Exception ignored) {
-            }
-            String name = null;
-            long size = -1;
-            try (Cursor cursor = getContentResolver().query(uri, null, null, null, null)) {
-                if (cursor != null && cursor.moveToFirst()) {
-                    int nameIndex = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME);
-                    int sizeIndex = cursor.getColumnIndex(OpenableColumns.SIZE);
-                    name = DCCUtils.escapeFilename(cursor.getString(nameIndex));
-                    size = cursor.isNull(sizeIndex) ? -1 : cursor.getLong(sizeIndex);
-                }
-            }
-            if (name == null)
-                name = "file";
-
-            Fragment currentFragment = getCurrentFragment();
-            if (!(currentFragment instanceof ChatFragment)) {
-                Toast.makeText(this, R.string.error_file_open, Toast.LENGTH_SHORT).show();
-                return;
-            }
-            ChatFragment chatFragment = (ChatFragment) currentFragment;
-            ServerConnectionInfo connInfo = chatFragment.getConnectionInfo();
-            if (connInfo == null) {
-                Toast.makeText(this, R.string.error_file_open, Toast.LENGTH_SHORT).show();
-                return;
-            }
-            String channel = chatFragment.getCurrentChannel();
-            try (ParcelFileDescriptor desc = getContentResolver().openFileDescriptor(uri, "r")) {
-                if (desc == null)
-                    throw new IOException();
-                if (size == -1)
-                    size = desc.getStatSize();
-
-                DCCServer.FileChannelFactory fileFactory = () -> {
-                    ParcelFileDescriptor fd = getContentResolver().openFileDescriptor(uri, "r");
-                    if (fd == null)
-                        throw new IOException();
-                    FileInputStream fis = null;
-                    try {
-                        fis = new FileInputStream(fd.getFileDescriptor()) {
-                            @Override
-                            public void close() throws IOException {
-                                try {
-                                    super.close();
-                                } finally {
-                                    fd.close();
-                                }
-                            }
-                        };
-                        return fis.getChannel().position(0);
-                    } catch (IOException | RuntimeException e) {
-                        if (fis != null) {
-                            try {
-                                fis.close();
-                            } catch (IOException ignored) {
-                            }
-                        } else {
-                            fd.close();
-                        }
-                        throw e;
-                    }
-                };
-                DCCManager.getInstance(this).startUpload(connInfo, channel, fileFactory, name, size);
-            } catch (IOException e) {
-                Toast.makeText(this, R.string.error_file_open, Toast.LENGTH_SHORT).show();
-            }
-            return;
-        }
         mDCCDialogHandler.onActivityResult(requestCode, resultCode, data);
         super.onActivityResult(requestCode, resultCode, data);
     }

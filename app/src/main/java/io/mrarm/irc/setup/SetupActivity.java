@@ -1,6 +1,8 @@
 package io.mrarm.irc.setup;
 
 import android.content.Intent;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.core.view.ViewCompat;
 import androidx.appcompat.app.AppCompatActivity;
 
@@ -10,6 +12,13 @@ public class SetupActivity extends AppCompatActivity {
 
     public static final int REQUEST_CODE_NEXT_STEP = 10001;
     public static final int RESULT_CODE_FINISHED = 10001;
+
+    private final ActivityResultLauncher<Intent> mNextStepLauncher =
+            registerForActivityResult(new ActivityResultContracts.StartActivityForResult(),
+                    result -> {
+                        if (result.getResultCode() == RESULT_CODE_FINISHED)
+                            setSetupFinished();
+                    });
 
     @Override
     public void finish() {
@@ -34,15 +43,8 @@ public class SetupActivity extends AppCompatActivity {
     }
 
     public void startNextActivity(Intent intent) {
-        startActivityForResult(intent, REQUEST_CODE_NEXT_STEP);
+        mNextStepLauncher.launch(intent);
         setSlideAnimation(false);
-    }
-
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        if (requestCode == REQUEST_CODE_NEXT_STEP && resultCode == RESULT_CODE_FINISHED)
-            setSetupFinished();
-        super.onActivityResult(requestCode, resultCode, data);
     }
 
 }

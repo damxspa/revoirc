@@ -902,9 +902,13 @@ public class BackupManager {
                     if (logDir.exists()) {
                         File[] files = logDir.listFiles();
                         if (files != null) {
-                            for (File f : files) f.delete();
+                            for (File f : files) {
+                                if (!f.delete())
+                                    Log.w("BackupManager", "Failed to delete log file: " + f.getName());
+                            }
                         }
-                        logDir.delete();
+                        if (!logDir.delete())
+                            Log.w("BackupManager", "Failed to delete log dir: " + logDir.getName());
                     }
                 }
             }
@@ -1026,7 +1030,8 @@ public class BackupManager {
             File notifDbFile = NotificationCountStorage.getFile(context);
             if (originalNotifDbBackup.exists()) {
                 notifStorage.close();
-                if (notifDbFile.exists()) notifDbFile.delete();
+                if (notifDbFile.exists() && !notifDbFile.delete())
+                    Log.w("BackupManager", "Failed to delete notification DB file during rollback");
                 copyFile(originalNotifDbBackup, notifDbFile);
                 notifStorage.open();
             }

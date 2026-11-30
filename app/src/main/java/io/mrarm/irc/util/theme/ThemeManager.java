@@ -105,7 +105,8 @@ public class ThemeManager {
                     loadTheme(themeFile, uuid);
                 } catch (IOException | IllegalArgumentException e) {
                     Log.w("ThemeManager", "Failed to load theme: " + fileName);
-                    themeFile.delete();
+                    if (!themeFile.delete())
+                        Log.w("ThemeManager", "Failed to delete corrupt theme file: " + fileName);
                 }
             }
         }
@@ -134,7 +135,8 @@ public class ThemeManager {
             theme.uuid = UUID.randomUUID();
             customThemes.put(theme.uuid, theme);
         }
-        themesDir.mkdirs();
+        if (!themesDir.exists() && !themesDir.mkdirs())
+            Log.w("ThemeManager", "Failed to create themes directory");
         try (BufferedWriter writer = new BufferedWriter(new FileWriter(getThemePath(theme.uuid)))) {
             SettingsHelper.getGson().toJson(theme, writer);
         }
@@ -154,7 +156,9 @@ public class ThemeManager {
 
     public void deleteTheme(ThemeInfo theme) {
         customThemes.remove(theme.uuid);
-        new File(themesDir, FILENAME_PREFIX + theme.uuid + FILENAME_SUFFIX).delete();
+        File themeFile = new File(themesDir, FILENAME_PREFIX + theme.uuid + FILENAME_SUFFIX);
+        if (themeFile.exists() && !themeFile.delete())
+            Log.w("ThemeManager", "Failed to delete theme file: " + themeFile.getPath());
         if (currentCustomTheme == theme)
             setTheme(fallbackTheme);
     }

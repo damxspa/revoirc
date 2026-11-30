@@ -2,6 +2,7 @@ package io.mrarm.irc.setting;
 
 import android.app.Activity;
 import android.content.Context;
+import android.util.Log;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -102,8 +103,10 @@ public class ListWithCustomSetting extends ListSetting implements
     public void setSelectedOption(int index) {
         if (index != -1 && isValueTypeFile()) {
             File f = getCustomFile();
-            if (f != null && f.exists())
-                f.delete();
+            if (f != null && f.exists()) {
+                if (!f.delete())
+                    Log.w("ListWithCustomSetting", "Failed to delete custom file: " + f.getPath());
+            }
         }
         super.setSelectedOption(index);
     }
@@ -131,8 +134,8 @@ public class ListWithCustomSetting extends ListSetting implements
 
     public static File getCustomFilesDir(Context context) {
         File dir = new File(context.getFilesDir(), FILES_DIR);
-        if (!dir.exists())
-            dir.mkdir();
+        if (!dir.exists() && !dir.mkdirs())
+            Log.w("ListWithCustomSetting", "Failed to create custom files dir: " + dir.getPath());
         return dir;
     }
 
@@ -178,16 +181,18 @@ public class ListWithCustomSetting extends ListSetting implements
                     try {
                         Typeface.createFromFile(tempOutFile);
                     } catch (Exception e) {
-                        tempOutFile.delete();
+                        if (!tempOutFile.delete())
+                            Log.w("ListWithCustomSetting", "Failed to delete temp font file");
                         throw new IOException("Failed to load font", e);
                     }
                 }
-                if (outFile.exists())
-                    outFile.delete();
-                tempOutFile.renameTo(outFile);
+                if (outFile.exists() && !outFile.delete())
+                    Log.w("ListWithCustomSetting", "Failed to delete existing output file");
+                if (!tempOutFile.renameTo(outFile))
+                    Log.w("ListWithCustomSetting", "Failed to rename temp file to output file");
                 setCustomValue(name);
             } catch (IOException e) {
-                e.printStackTrace();
+                Log.e("ListWithCustomSetting", "Failed to handle file activity result", e);
                 Toast.makeText(activity, R.string.error_file_open, Toast.LENGTH_SHORT).show();
             }
         }

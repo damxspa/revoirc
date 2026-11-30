@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
+import android.util.Log;
 import android.net.Uri;
 import androidx.annotation.NonNull;
 import androidx.core.content.FileProvider;
@@ -474,8 +475,10 @@ public class DCCTransferListAdapter extends RecyclerView.Adapter implements
                 } else {
                     file = DocumentFile.fromSingleUri(itemView.getContext(), uri);
                 }
-                if (file != null && file.exists())
-                    file.delete();
+                if (file != null && file.exists()) {
+                    if (!file.delete())
+                        Log.w("DCCTransferList", "Failed to delete DCC file: " + file.getUri());
+                }
             }
             DCCManager.getInstance(itemView.getContext()).getHistory().removeEntry(mEntryId);
         }

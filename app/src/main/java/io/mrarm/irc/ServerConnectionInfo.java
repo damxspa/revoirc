@@ -16,7 +16,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
@@ -322,7 +321,7 @@ public class ServerConnectionInfo {
                     if (sb.length() > 0) sb.append(", ");
                     sb.append(addr.getHostAddress());
                 }
-                Log.i("ServerConnectionInfo", "DNS resolution for " + host + " took " + dnsDuration + " ms: [" + sb.toString() + "]");
+                Log.i("ServerConnectionInfo", "DNS resolution for " + host + " took " + dnsDuration + " ms: [" + sb + "]");
             } catch (java.net.UnknownHostException e) {
                 long dnsDuration = System.currentTimeMillis() - dnsStart;
                 String fullReason = "UnknownHostException: " + e.getMessage();
@@ -379,7 +378,7 @@ public class ServerConnectionInfo {
                 joinChannels.addAll(mServerConfig.autojoinChannels);
             if (rejoinChannels != null && mServerConfig.rejoinChannels)
                 joinChannels.addAll(rejoinChannels);
-            if (joinChannels.size() > 0) {
+            if (!joinChannels.isEmpty()) {
                 if (IRCUtils.isAntibotServer(mServerConfig.address)) {
                     synchronized (mLock) {
                         if (mAutoRunHelper == null)
@@ -516,34 +515,43 @@ public class ServerConnectionInfo {
     }
 
     private void notifyDisconnected() {
+        boolean shouldReconnect = false;
+        int reconnectDelay = -1;
+        boolean isDisconnectingNow = false;
+        
         synchronized (mLock) {
             if (mAutoRunHelper != null)
                 mAutoRunHelper.cancelUserCommandExecution();
+            
+            if (mDisconnecting) {
+                isDisconnectingNow = true;
+            } else if (mUserDisconnectRequest) {
+                // User requested disconnect, don't reconnect
+                mDisconnecting = true;
+                isDisconnectingNow = true;
+            } else {
+                // Normal disconnect - schedule reconnect
+                setConnected(false);
+                mConnecting = false;
+                reconnectDelay = mManager.getReconnectDelay(mCurrentReconnectAttempt);
+                if (reconnectDelay != -1) {
+                    mCurrentReconnectAttempt++;
+                    mReconnectQueueTime = System.nanoTime();
+                    shouldReconnect = true;
+                } else {
+                    mDisconnecting = true; // No reconnect configured
+                    isDisconnectingNow = true;
+                }
+            }
         }
-        if (isDisconnecting()) {
+        
+        if (isDisconnectingNow) {
             // Defer to avoid holding lock during manager callback
             mReconnectHandler.post(this::notifyFullyDisconnected);
-            return;
+        } else if (shouldReconnect) {
+            Log.i("ServerConnectionInfo", "Queuing reconnect in " + reconnectDelay + " ms");
+            mReconnectHandler.postDelayed(mReconnectRunnable, reconnectDelay);
         }
-        synchronized (mLock) {
-            setConnected(false);
-            mConnecting = false;
-            if (mDisconnecting) {
-                // Defer to avoid holding lock during manager callback
-                mReconnectHandler.post(this::notifyFullyDisconnected);
-                return;
-            }
-            if (mUserDisconnectRequest)
-                return;
-        }
-        int reconnectDelay = mManager.getReconnectDelay(mCurrentReconnectAttempt);
-        if (reconnectDelay == -1)
-            return;
-        // Only increment counter if we are actually going to reconnect
-        mCurrentReconnectAttempt++;
-        Log.i("ServerConnectionInfo", "Queuing reconnect in " + reconnectDelay + " ms");
-        mReconnectQueueTime = System.nanoTime();
-        mReconnectHandler.postDelayed(mReconnectRunnable, reconnectDelay);
     }
 
     private void notifyFullyDisconnected() {
@@ -615,21 +623,40 @@ public class ServerConnectionInfo {
             Log.i("ServerConnectionInfo", "Network is metered mobile data, checking reconnect policy");
         }
 
-        if (AppSettings.isReconnectOnConnectivityChangeEnabled()) {
-            Log.i("ServerConnectionInfo", "Attempting connect() on connectivity change for " + getName());
-            connect(); // this will be ignored if we are already connected
-        } else if (mReconnectQueueTime != -1L) {
-            long reconnectDelay = mManager.getReconnectDelay(mCurrentReconnectAttempt);
-            if (reconnectDelay == -1)
+        // Check state under lock to prevent race with disconnect/connect
+        boolean shouldConnect = false;
+        synchronized (mLock) {
+            if (mIsClosed || mDisconnecting || mUserDisconnectRequest) {
+                // Don't reconnect if we're closing or user explicitly disconnected
                 return;
-            // Only increment counter if we are actually going to reconnect
-            mCurrentReconnectAttempt++;
-            long remainingDelay = reconnectDelay - (System.nanoTime() - mReconnectQueueTime) / 1000000L;
-            Log.i("ServerConnectionInfo", "Scheduling reconnect for " + getName() + " in " + remainingDelay + " ms");
-            if (remainingDelay <= 0L)
-                connect();
-            else
-                mReconnectHandler.postDelayed(mReconnectRunnable, remainingDelay);
+            }
+            if (mConnected || mConnecting) {
+                // Already connected or connecting
+                return;
+            }
+            
+            if (AppSettings.isReconnectOnConnectivityChangeEnabled()) {
+                // Immediate connect on connectivity change
+                shouldConnect = true;
+            } else if (mReconnectQueueTime != -1L) {
+                long reconnectDelay = mManager.getReconnectDelay(mCurrentReconnectAttempt);
+                if (reconnectDelay == -1) {
+                    return;
+                }
+                // Only increment counter if we are actually going to reconnect
+                mCurrentReconnectAttempt++;
+                long remainingDelay = reconnectDelay - (System.nanoTime() - mReconnectQueueTime) / 1000000L;
+                Log.i("ServerConnectionInfo", "Scheduling reconnect for " + getName() + " in " + remainingDelay + " ms");
+                if (remainingDelay <= 0L) {
+                    shouldConnect = true;
+                } else {
+                    mReconnectHandler.postDelayed(mReconnectRunnable, remainingDelay);
+                }
+            }
+        }
+        
+        if (shouldConnect) {
+            connect();
         }
     }
     

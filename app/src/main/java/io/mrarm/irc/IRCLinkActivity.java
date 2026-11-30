@@ -26,6 +26,19 @@ public class IRCLinkActivity extends ThemedActivity {
 
     private static final int REQUEST_ADD_SERVER = 100;
 
+    private final androidx.activity.result.ActivityResultLauncher<Intent> mAddServerLauncher =
+            registerForActivityResult(
+                    new androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+                    result -> {
+                        Intent data = result.getData();
+                        if (data != null && data.getAction() != null &&
+                                EditServerActivity.RESULT_ACTION.equals(data.getAction())) {
+                            String uuid = data.getStringExtra(EditServerActivity.ARG_SERVER_UUID);
+                            openServer(ServerConfigManager.getInstance(this).findServer(
+                                    UUID.fromString(uuid)));
+                        }
+                    });
+
     private String mHostName;
     private String mChannelName;
     private ServerConnectionInfo mSelectedConnection;
@@ -91,18 +104,6 @@ public class IRCLinkActivity extends ThemedActivity {
         if ((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'))
             return "#" + name;
         return name;
-    }
-
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        if (requestCode == REQUEST_ADD_SERVER && data != null && data.getAction() != null &&
-                EditServerActivity.RESULT_ACTION.equals(data.getAction())) {
-            String uuid = data.getStringExtra(EditServerActivity.ARG_SERVER_UUID);
-            openServer(ServerConfigManager.getInstance(this).findServer(
-                    UUID.fromString(uuid)));
-            return;
-        }
-        super.onActivityResult(requestCode, resultCode, data);
     }
 
     @Override
@@ -429,7 +430,7 @@ public class IRCLinkActivity extends ThemedActivity {
                     intent.putExtra(EditServerActivity.ARG_NAME, mHostName);
                     intent.putExtra(EditServerActivity.ARG_ADDRESS, mHostName);
                     intent.putExtra(EditServerActivity.ARG_AUTOJOIN_CHANNELS, channels);
-                    mContext.startActivityForResult(intent, REQUEST_ADD_SERVER);
+                    mContext.mAddServerLauncher.launch(intent);
                 }
                 if (mActionType == ACTION_SHOW_ALL) {
                     reloadServerList(false);

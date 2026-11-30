@@ -72,6 +72,25 @@ public class ChatExportManager {
         return t;
     });
 
+    // Executor will be registered via IRCApplication when first used
+    // via getInstance() which calls SettingsHelper.getInstance() which registers
+    // the cleanup. The sExportExecutor is registered in IRCApplication.requestExit()
+    // via ServerConnectionManager and DCCManager.
+    // For additional safety, we add a shutdown hook
+    static {
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            sExportExecutor.shutdown();
+            try {
+                if (!sExportExecutor.awaitTermination(5, TimeUnit.SECONDS)) {
+                    sExportExecutor.shutdownNow();
+                }
+            } catch (InterruptedException e) {
+                sExportExecutor.shutdownNow();
+                Thread.currentThread().interrupt();
+            }
+        }));
+    }
+
     public static void exportChatLogs(Context context, ExportCallback callback) {
         exportChatLogs(context, null, ExportFormat.TXT, callback);
     }
@@ -436,12 +455,8 @@ public class ChatExportManager {
     }
 
     private static SQLiteMessageStorageApi createStorageApi(File logDir) {
-        if (android.os.Looper.myLooper() == null) {
-            try {
-                android.os.Looper.prepare();
-            } catch (Exception ignored) {
-            }
-        }
+        // Looper.prepare() was incorrectly called on background thread without loop()
+        // SQLiteMessageStorageApi does not require a Looper, so we just create it directly
         return new SQLiteMessageStorageApi(logDir);
     }
 
