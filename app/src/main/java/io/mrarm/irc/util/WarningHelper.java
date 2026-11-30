@@ -155,14 +155,18 @@ public class WarningHelper {
         }
 
         public void showNotification(Context context) {
-            NotificationCompat.Builder notification = new NotificationCompat.Builder(mAppContext,
+            Context ctx = mAppContext != null ? mAppContext : context;
+            if (ctx == null)
+                return;
+            NotificationCompat.Builder notification = new NotificationCompat.Builder(ctx,
                     getNotificationChannel(context));
             if (mNotificationId == -1)
                 mNotificationId = getNotificationId();
             buildNotification(context, notification, mNotificationId);
             NotificationManager notificationManager = (NotificationManager)
-                    context.getSystemService(Context.NOTIFICATION_SERVICE);
-            notificationManager.notify(mNotificationId, notification.build());
+                    ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (notificationManager != null)
+                notificationManager.notify(mNotificationId, notification.build());
         }
 
         protected void buildNotification(Context context, NotificationCompat.Builder notification,

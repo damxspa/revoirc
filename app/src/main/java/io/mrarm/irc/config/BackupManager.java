@@ -302,14 +302,14 @@ public class BackupManager {
                     File extractedDb = new File(dbTempDir, NOTIFICATION_COUNT_DB_PATH);
                     zipFile.extractFile(dbHeader, dbTempDir.getAbsolutePath(), null, extractedDb.getName());
                     // Validate by opening as SQLite database
-                    android.database.sqlite.SQLiteDatabase db = android.database.sqlite.SQLiteDatabase.openDatabase(
-                            extractedDb.getAbsolutePath(), null, android.database.sqlite.SQLiteDatabase.OPEN_READONLY);
-                    try (android.database.Cursor cursor = db.rawQuery("SELECT count, firstMessageId FROM 'notification_count' LIMIT 1", null)) {
-                        // Just verify we can query
-                        cursor.moveToFirst();
+                    try (android.database.sqlite.SQLiteDatabase db = android.database.sqlite.SQLiteDatabase.openDatabase(
+                            extractedDb.getAbsolutePath(), null, android.database.sqlite.SQLiteDatabase.OPEN_READONLY)) {
+                        try (android.database.Cursor cursor = db.rawQuery("SELECT count, firstMessageId FROM 'notification_count' LIMIT 1", null)) {
+                            // Just verify we can query
+                            cursor.moveToFirst();
+                        }
+                        result.notificationDbValid = true;
                     }
-                    db.close();
-                    result.notificationDbValid = true;
                 } catch (Exception e) {
                     result.addError("Notification DB validation failed: " + e.getMessage());
                 } finally {
@@ -604,13 +604,11 @@ public class BackupManager {
         File notifDbFile = new File(stagingDir, NOTIFICATION_COUNT_DB_PATH);
         if (notifDbFile.exists()) {
             result.hasNotificationDb = true;
-            try {
-                android.database.sqlite.SQLiteDatabase db = android.database.sqlite.SQLiteDatabase.openDatabase(
-                        notifDbFile.getAbsolutePath(), null, android.database.sqlite.SQLiteDatabase.OPEN_READONLY);
+            try (android.database.sqlite.SQLiteDatabase db = android.database.sqlite.SQLiteDatabase.openDatabase(
+                    notifDbFile.getAbsolutePath(), null, android.database.sqlite.SQLiteDatabase.OPEN_READONLY)) {
                 try (android.database.Cursor c = db.rawQuery("SELECT count, firstMessageId FROM 'notification_count' LIMIT 1", null)) {
                     // Verify schema
                 }
-                db.close();
                 result.notificationDbValid = true;
             } catch (Exception e) {
                 result.addError("Notification DB validation failed: " + e.getMessage());
