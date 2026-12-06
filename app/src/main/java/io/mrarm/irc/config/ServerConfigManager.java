@@ -157,19 +157,39 @@ public class ServerConfigManager {
         }
     }
 
+    private static final String MIGRATION_MARKER = ".migration_complete";
+    
     /**
      * Atomically migrates server logs from one directory to another.
      * Uses a temporary directory to ensure atomicity - if migration fails,
      * the original files are left untouched.
+     * Includes a marker file to make migration idempotent.
      * 
      * @param from Source directory
      * @param to Destination directory
      * @throws IOException if migration fails
      */
     private void migrateServerLogs(File from, File to) throws IOException {
+        // Check if migration was already completed
+        File markerFile = new File(to, MIGRATION_MARKER);
+        if (markerFile.exists()) {
+            Log.d(TAG, "Migration already completed, skipping: " + from.getAbsolutePath() + " -> " + to.getAbsolutePath());
+            // Clean up any leftover source files
+            if (from.exists()) {
+                deleteRecursive(from);
+            }
+            return;
+        }
+        
         File[] files = from.listFiles();
-        if (files == null) {
-            Log.w(TAG, "Failed to list source directory for migration: " + from.getAbsolutePath());
+        if (files == null || files.length == 0) {
+            Log.w(TAG, "No files to migrate from: " + from.getAbsolutePath());
+            // Create marker to prevent future attempts
+            try {
+                markerFile.createNewFile();
+            } catch (IOException e) {
+                Log.w(TAG, "Failed to create migration marker file", e);
+            }
             return;
         }
         
@@ -237,6 +257,15 @@ public class ServerConfigManager {
         // Try to delete source directory
         if (from.exists() && !from.delete()) {
             Log.w(TAG, "Failed to delete source directory after migration: " + from.getAbsolutePath());
+        }
+        
+        // Create marker file to indicate migration is complete
+        try {
+            if (!markerFile.createNewFile()) {
+                Log.w(TAG, "Failed to create migration marker file");
+            }
+        } catch (IOException e) {
+            Log.w(TAG, "Failed to create migration marker file", e);
         }
         
         Log.d(TAG, "Server log migration completed successfully: " + from.getAbsolutePath() + " -> " + to.getAbsolutePath());

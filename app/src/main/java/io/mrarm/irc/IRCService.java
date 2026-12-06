@@ -52,6 +52,9 @@ public class IRCService extends Service implements ServerConnectionManager.Conne
     private String mLastNotificationContent = "";
 
     private PowerManager.WakeLock mWakeLock;
+    private final Object mWakeLockLock = new Object();
+    private boolean mWakeLockHeld = false;
+    private boolean mShouldHoldWakeLock = false;
 
     private ConnectivityManager.NetworkCallback mNetworkCallback;
 
@@ -61,7 +64,10 @@ public class IRCService extends Service implements ServerConnectionManager.Conne
         @Override
         public void onDestroy(LifecycleOwner owner) {
             // Process terminating - release wake lock
-            releaseWakeLock();
+            synchronized (mWakeLockLock) {
+                mShouldHoldWakeLock = false;
+                releaseWakeLockLocked();
+            }
         }
     };
 
@@ -254,7 +260,11 @@ public class IRCService extends Service implements ServerConnectionManager.Conne
         }
     }
 
-    private synchronized void updateWakeLock() {
+    /**
+     * Updates the wake lock state based on current connections.
+     * This method is thread-safe and ensures atomic check-and-acquire/release.
+     */
+    private void updateWakeLock() {
         boolean hasConnections = false;
         if (ServerConnectionManager.hasInstance()) {
             for (ServerConnectionInfo conn : ServerConnectionManager.getInstance(this).getConnections()) {
@@ -264,14 +274,20 @@ public class IRCService extends Service implements ServerConnectionManager.Conne
                 }
             }
         }
-        if (hasConnections) {
-            acquireWakeLock();
-        } else {
-            releaseWakeLock();
+        synchronized (mWakeLockLock) {
+            mShouldHoldWakeLock = hasConnections;
+            if (hasConnections) {
+                acquireWakeLockLocked();
+            } else {
+                releaseWakeLockLocked();
+            }
         }
     }
 
-    private synchronized void acquireWakeLock() {
+    /**
+     * Acquires the wake lock. Must be called with mWakeLockLock held.
+     */
+    private void acquireWakeLockLocked() {
         if (mWakeLock == null) {
             PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
             if (pm != null) {
@@ -288,7 +304,10 @@ public class IRCService extends Service implements ServerConnectionManager.Conne
         }
     }
 
-    private synchronized void releaseWakeLock() {
+    /**
+     * Releases the wake lock. Must be called with mWakeLockLock held.
+     */
+    private void releaseWakeLockLocked() {
         if (mWakeLock != null && mWakeLock.isHeld()) {
             try {
                 mWakeLock.release();
@@ -308,8 +327,12 @@ public class IRCService extends Service implements ServerConnectionManager.Conne
         // Unregister lifecycle observer
         ProcessLifecycleOwner.get().getLifecycle().removeObserver(mLifecycleObserver);
 
-        releaseWakeLock();
-        mWakeLock = null;
+        // Release wake lock and clean up
+        synchronized (mWakeLockLock) {
+            mShouldHoldWakeLock = false;
+            releaseWakeLockLocked();
+            mWakeLock = null;
+        }
 
         if (ServerConnectionManager.hasInstance()) {
             for (ServerConnectionInfo connection : ServerConnectionManager.getInstance(this)
@@ -327,7 +350,10 @@ public class IRCService extends Service implements ServerConnectionManager.Conne
     public void onTaskRemoved(Intent rootIntent) {
         super.onTaskRemoved(rootIntent);
         // App removed from recents - release wake lock
-        releaseWakeLock();
+        synchronized (mWakeLockLock) {
+            mShouldHoldWakeLock = false;
+            releaseWakeLockLocked();
+        }
     }
 
     @Override

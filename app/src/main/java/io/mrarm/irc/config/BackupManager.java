@@ -44,6 +44,8 @@ import io.mrarm.irc.setting.ListWithCustomSetting;
 import io.mrarm.irc.util.theme.ThemeInfo;
 import io.mrarm.irc.util.theme.ThemeManager;
 
+import java.util.regex.Pattern;
+
 public class BackupManager {
 
     // Use centralized constants from BackupPaths
@@ -59,6 +61,28 @@ public class BackupManager {
     private static final String NOTIFICATION_COUNT_DB_PATH = BackupPaths.NOTIFICATION_COUNT_DB_PATH;
     private static final String BACKUP_THEME_PREFIX = BackupPaths.BACKUP_THEME_PREFIX;
     private static final String BACKUP_THEME_SUFFIX = BackupPaths.BACKUP_THEME_SUFFIX;
+
+    // Pattern to detect path traversal attempts
+    private static final Pattern PATH_TRAVERSAL_PATTERN = Pattern.compile("[.]{2}[/\\\\]");
+
+    /**
+     * Sanitizes a filename for use in a zip entry to prevent zip slip attacks.
+     * Removes path traversal sequences and normalizes the path.
+     * @param fileName The original filename
+     * @return Sanitized filename safe for zip entry
+     */
+    private static String sanitizeZipEntryName(String fileName) {
+        if (fileName == null) return "unknown";
+        // Remove any path traversal sequences
+        String sanitized = PATH_TRAVERSAL_PATTERN.matcher(fileName).replaceAll("");
+        // Remove leading slashes/backslashes
+        sanitized = sanitized.replaceAll("^[/\\\\]+", "");
+        // Ensure it's not empty
+        if (sanitized.isEmpty()) {
+            sanitized = "unknown";
+        }
+        return sanitized;
+    }
 
     public static void createBackup(Context context, File file, String password) throws IOException {
         try {
@@ -80,7 +104,8 @@ public class BackupManager {
             zipFile.addStream(exportPreferencesToJson(context), params);
 
             for (File f : SettingsHelper.getInstance(context).getCustomFiles()) {
-                params.setFileNameInZip(BACKUP_PREF_VALUES_PREFIX + f.getName());
+                String safeName = sanitizeZipEntryName(f.getName());
+                params.setFileNameInZip(BACKUP_PREF_VALUES_PREFIX + safeName);
                 zipFile.addFile(f, params);
             }
 

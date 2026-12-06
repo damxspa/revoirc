@@ -5,7 +5,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.os.StatFs;
-import android.os.storage.StorageEventListener;
 import android.os.storage.StorageManager;
 import androidx.annotation.NonNull;
 
@@ -101,12 +100,6 @@ public class ChatLogStorageManager implements ServerConfigManager.ConnectionsLis
             }
         }
     };
-    private final StorageEventListener mStorageEventListener = new StorageEventListener() {
-        @Override
-        public void onStorageStateChanged(String path, String oldState, String newState) {
-            invalidateBlockSizeCache();
-        }
-    };
 
     public ChatLogStorageManager(Context context) {
         mConnectionManager = ServerConnectionManager.getInstance(context);
@@ -141,25 +134,6 @@ public class ChatLogStorageManager implements ServerConfigManager.ConnectionsLis
         filter.addAction(Intent.ACTION_MEDIA_UNMOUNTED);
         filter.addDataScheme("file");
         context.registerReceiver(mStorageReceiver, filter);
-        
-        // Register for storage volume state changes (API 28+)
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
-            try {
-                StorageManager storageManager = (StorageManager) context.getSystemService(Context.STORAGE_SERVICE);
-                if (storageManager != null) {
-                    // Use reflection to avoid compile-time dependency on API 28+
-                    try {
-                        java.lang.reflect.Method method = storageManager.getClass().getMethod(
-                                "registerStorageEventListener", StorageEventListener.class);
-                        method.invoke(storageManager, mStorageEventListener);
-                    } catch (NoSuchMethodException | IllegalAccessException | java.lang.reflect.InvocationTargetException e) {
-                        // Method not available, ignore
-                    }
-                }
-            } catch (Exception e) {
-                // Ignore if not supported
-            }
-        }
     }
 
     /**
@@ -194,22 +168,6 @@ public class ChatLogStorageManager implements ServerConfigManager.ConnectionsLis
             mConnectionManager.getContext().unregisterReceiver(mStorageReceiver);
         } catch (Exception e) {
             // Ignore if not registered
-        }
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
-            try {
-                StorageManager storageManager = (StorageManager) mConnectionManager.getContext().getSystemService(Context.STORAGE_SERVICE);
-                if (storageManager != null) {
-                    try {
-                        java.lang.reflect.Method method = storageManager.getClass().getMethod(
-                                "unregisterStorageEventListener", StorageEventListener.class);
-                        method.invoke(storageManager, mStorageEventListener);
-                    } catch (NoSuchMethodException | IllegalAccessException | java.lang.reflect.InvocationTargetException e) {
-                        // Method not available, ignore
-                    }
-                }
-            } catch (Exception e) {
-                // Ignore
-            }
         }
     }
 
@@ -320,30 +278,29 @@ public class ChatLogStorageManager implements ServerConfigManager.ConnectionsLis
 
     private void performGlobalDeletion(long size) {
         synchronized (mGlobalDeletionCandidates) {
-            while (true) {
-                boolean deletedAnyFile = false;
-                for (Iterator<DeletionCandidate> iterator = mGlobalDeletionCandidates.iterator(); iterator.hasNext(); ) {
-                    DeletionCandidate candidate = iterator.next();
-                    mGlobalTotalSize -= candidate.size;
-                    if (mGlobalTotalSize < 0L) mGlobalTotalSize = 0L;
-                    File file = new File(candidate.server.mLogsDir, formatFileName(candidate.dateMs));
-                    size -= getFileSize(file);
-                    SettingsHelper.deleteSQLiteDatabase(file);
-                    deletedAnyFile = true;
-                    iterator.remove();
-                    if (size <= 0L) {
-                        if (mGlobalDeletionCandidates.isEmpty()) {
-                            // If there are no deletion candidates left, refresh the list so they are
-                            // available during the next performGlobalDeletion call.
-                            for (ServerManager manager : mServerManagers.values())
-                                manager.reload();
-                        }
-                        return;
-                    }
-                }
-                if (!deletedAnyFile)
-                    return;
-                // Refresh deletion candidates
+            while (size > 0 && !mGlobalDeletionCandidates.isEmpty()) {
+                // Get the oldest candidate (first in sorted order)
+                DeletionCandidate candidate = mGlobalDeletionCandidates.first();
+                File file = new File(candidate.server.mLogsDir, formatFileName(candidate.dateMs));
+                long actualFileSize = getFileSize(file);
+                
+                // Delete the file
+                SettingsHelper.deleteSQLiteDatabase(file);
+                
+                // Update tracking using actual file size
+                mGlobalTotalSize -= actualFileSize;
+                if (mGlobalTotalSize < 0L) mGlobalTotalSize = 0L;
+                candidate.server.mTotalSize -= actualFileSize;
+                if (candidate.server.mTotalSize < 0L) candidate.server.mTotalSize = 0L;
+                
+                // Remove from both candidate sets
+                mGlobalDeletionCandidates.remove(candidate);
+                candidate.server.mDeletionCandidates.remove(candidate);
+                
+                size -= actualFileSize;
+            }
+            // If we deleted all candidates and still need to delete more, reload
+            if (size > 0) {
                 for (ServerManager manager : mServerManagers.values())
                     manager.reload();
             }
@@ -538,28 +495,29 @@ public class ChatLogStorageManager implements ServerConfigManager.ConnectionsLis
 
         private void performDeletion(long size) {
             synchronized (mGlobalDeletionCandidates) {
-                while (true) {
-                    boolean deletedAnyFile = false;
-                    for (Iterator<DeletionCandidate> iterator = mDeletionCandidates.iterator(); iterator.hasNext(); ) {
-                        DeletionCandidate candidate = iterator.next();
-                        mGlobalTotalSize -= candidate.size;
-                        if (mGlobalTotalSize < 0L) mGlobalTotalSize = 0L;
-                        mTotalSize -= candidate.size;
-                        if (mTotalSize < 0L) mTotalSize = 0L;
-                        File file = new File(candidate.server.mLogsDir, formatFileName(candidate.dateMs));
-                        size -= getFileSize(file);
-                        SettingsHelper.deleteSQLiteDatabase(file);
-                        deletedAnyFile = true;
-                        iterator.remove();
-                        mGlobalDeletionCandidates.remove(candidate);
-                        if (size <= 0L) {
-                            if (mGlobalDeletionCandidates.isEmpty())
-                                reload();
-                            return;
-                        }
-                    }
-                    if (!deletedAnyFile)
-                        return;
+                while (size > 0 && !mDeletionCandidates.isEmpty()) {
+                    // Get the oldest candidate (first in sorted order)
+                    DeletionCandidate candidate = mDeletionCandidates.first();
+                    File file = new File(candidate.server.mLogsDir, formatFileName(candidate.dateMs));
+                    long actualFileSize = getFileSize(file);
+                    
+                    // Delete the file
+                    SettingsHelper.deleteSQLiteDatabase(file);
+                    
+                    // Update tracking using actual file size
+                    mGlobalTotalSize -= actualFileSize;
+                    if (mGlobalTotalSize < 0L) mGlobalTotalSize = 0L;
+                    mTotalSize -= actualFileSize;
+                    if (mTotalSize < 0L) mTotalSize = 0L;
+                    
+                    // Remove from both candidate sets
+                    mDeletionCandidates.remove(candidate);
+                    mGlobalDeletionCandidates.remove(candidate);
+                    
+                    size -= actualFileSize;
+                }
+                // If we deleted all candidates and still need to delete more, reload
+                if (size > 0) {
                     reload();
                 }
             }

@@ -23,6 +23,7 @@ import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
@@ -186,7 +187,16 @@ public class ServerConnectionManager implements AutoCloseable {
     }
 
     void saveAutoconnectListAsync() {
-        mSaveExecutor.execute(this::saveAutoconnectList);
+        // Check if executor is shutdown or destroying to avoid RejectedExecutionException
+        if (mExecutorShutdown || mDestroying) {
+            return;
+        }
+        try {
+            mSaveExecutor.execute(this::saveAutoconnectList);
+        } catch (RejectedExecutionException e) {
+            // Executor was shut down between check and execute - ignore
+            Log.w(TAG, "Save executor rejected task, ignoring");
+        }
     }
 
     public Context getContext() {
@@ -277,8 +287,7 @@ public class ServerConnectionManager implements AutoCloseable {
                     keyManagers = new KeyManager[] { userKeyManager };
                 sslContext.init(keyManagers, new TrustManager[] { sslHelper }, null);
                 javax.net.ssl.SSLSocketFactory baseFactory = sslContext.getSocketFactory();
-                io.mrarm.irc.util.TimeoutSSLSocketFactory timeoutFactory = new io.mrarm.irc.util.TimeoutSSLSocketFactory(baseFactory, 15000);
-                request.enableSSL(timeoutFactory, sslHelper);
+                request.enableSSL(baseFactory, sslHelper);
             } catch (GeneralSecurityException e) {
                 throw new RuntimeException(e);
             }

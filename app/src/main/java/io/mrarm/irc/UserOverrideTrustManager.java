@@ -116,10 +116,6 @@ public class UserOverrideTrustManager implements X509TrustManager, HostnameVerif
     @Override
     public void checkServerTrusted(X509Certificate[] chain, String authType)
             throws CertificateException {
-        if (io.mrarm.irc.config.AppSettings.isDisableSslCertVerification()) {
-            Log.w(TAG, "SSL certificate verification is disabled via settings - trusting server");
-            return;
-        }
         try {
             if (sDefaultTrustManager == null)
                 throw new CertificateException("No default trust manager");
@@ -164,10 +160,6 @@ public class UserOverrideTrustManager implements X509TrustManager, HostnameVerif
 
     @Override
     public boolean verify(String hostname, SSLSession session) {
-        if (io.mrarm.irc.config.AppSettings.isDisableSslCertVerification()) {
-            Log.w(TAG, "SSL certificate verification is disabled via settings - trusting hostname");
-            return true;
-        }
         if (HttpsURLConnection.getDefaultHostnameVerifier().verify(hostname, session))
             return true;
         X509Certificate cert;
@@ -246,7 +238,8 @@ public class UserOverrideTrustManager implements X509TrustManager, HostnameVerif
             builder.setView(view);
             builder.setCancelable(false);
             builder.setPositiveButton(R.string.action_cancel, (DialogInterface dialog, int which) -> {
-                mReturnValue.set(false);
+                if (!mReturnValue.isDone())
+                    mReturnValue.set(false);
                 dismiss();
             });
             builder.setNegativeButton(R.string.certificate_error_ignore, (DialogInterface dialog, int which) -> {
@@ -260,6 +253,8 @@ public class UserOverrideTrustManager implements X509TrustManager, HostnameVerif
             builder.setOnDismissListener((DialogInterface di) -> {
                 if (mLastDialog != null && mLastDialog.get() == di)
                     mLastDialog = null;
+                if (!mReturnValue.isDone())
+                    mReturnValue.set(false);
             });
             mLastDialog = new WeakReference<>(builder.show());
         }

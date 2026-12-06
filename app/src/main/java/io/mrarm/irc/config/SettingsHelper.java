@@ -17,6 +17,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.WeakHashMap;
@@ -407,13 +408,14 @@ public class SettingsHelper implements SharedPreferences.OnSharedPreferenceChang
      * Removes entries from sRegisteredListeners whose keys have been garbage collected.
      * Called during registration/unregistration to prevent unbounded growth.
      */
-    private static void cleanupStaleEntries() {
+    private static synchronized void cleanupStaleEntries() {
         Reference<?> ref;
         while ((ref = sReferenceQueue.poll()) != null) {
-            // Find and remove the entry with this reference
-            for (Map.Entry<Object, WeakReference<ListenerHandle>> entry : sRegisteredListeners.entrySet()) {
+            Iterator<Map.Entry<Object, WeakReference<ListenerHandle>>> iterator = sRegisteredListeners.entrySet().iterator();
+            while (iterator.hasNext()) {
+                Map.Entry<Object, WeakReference<ListenerHandle>> entry = iterator.next();
                 if (entry.getValue() == ref) {
-                    sRegisteredListeners.remove(entry.getKey());
+                    iterator.remove();
                     break;
                 }
             }

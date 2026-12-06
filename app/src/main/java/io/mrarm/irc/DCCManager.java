@@ -328,11 +328,28 @@ public class DCCManager implements DCCServerManager.UploadListener, DCCClient.Cl
     }
 
     private void deleteUploadPortMapping(PortMapper.PortMappingResult mapping) {
-        try {
-            PortMapper.removePortMapping(mapping);
-        } catch (Exception e) {
-            Log.w("DCCManager", "Failed to remove port mapping for port " +
-                    mapping.getExternalPort(), e);
+        if (mapping == null) return;
+        int maxRetries = 2;
+        for (int attempt = 0; attempt <= maxRetries; attempt++) {
+            try {
+                PortMapper.removePortMapping(mapping);
+                Log.d("DCCManager", "Successfully removed port mapping for port " + mapping.getExternalPort());
+                return;
+            } catch (Exception e) {
+                if (attempt < maxRetries) {
+                    Log.w("DCCManager", "Failed to remove port mapping for port " +
+                            mapping.getExternalPort() + " (attempt " + (attempt + 1) + "), retrying...", e);
+                    try {
+                        Thread.sleep(500);
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                } else {
+                    Log.e("DCCManager", "Failed to remove port mapping for port " +
+                            mapping.getExternalPort() + " after " + (maxRetries + 1) + " attempts", e);
+                }
+            }
         }
     }
 
@@ -1076,47 +1093,6 @@ public class DCCManager implements DCCServerManager.UploadListener, DCCClient.Cl
 
 
 
-    public static String getLocalIP() {
-        try {
-            Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
-            while (interfaces.hasMoreElements()) {
-                NetworkInterface iface = interfaces.nextElement();
-                // Skip loopback, virtual, and down interfaces
-                if (iface.isLoopback() || iface.isVirtual() || !iface.isUp())
-                    continue;
-                Enumeration<InetAddress> addrs = iface.getInetAddresses();
-                while (addrs.hasMoreElements()) {
-                    InetAddress addr = addrs.nextElement();
-                    if (addr.isLoopbackAddress())
-                        continue;
-                    String hostAddr = addr.getHostAddress();
-                    if (hostAddr != null && hostAddr.indexOf(':') != -1) // IPv6
-                        continue;
-                    // Filter out non-routable addresses
-                    if (isNonRoutableAddress(hostAddr))
-                        continue;
-                    return hostAddr;
-                }
-            }
-        } catch (SocketException ignored) {
-        }
-        // Fallback: try to get local host address
-        try {
-            InetAddress localHost = InetAddress.getLocalHost();
-            if (!localHost.isLoopbackAddress()) {
-                String hostAddr = localHost.getHostAddress();
-                if (hostAddr != null && hostAddr.indexOf(':') == -1 && !isNonRoutableAddress(hostAddr)) {
-                    Log.d("DCCManager", "Using fallback local IP: " + hostAddr);
-                    return hostAddr;
-                }
-            }
-        } catch (Exception e) {
-            Log.w("DCCManager", "Failed to get fallback local IP", e);
-        }
-        Log.w("DCCManager", "No suitable local IP found for DCC");
-        return null;
-    }
-
     /**
      * Checks if an IPv4 address is non-routable (private, link-local, CGNAT, etc.)
      * @param ip IPv4 address string
@@ -1151,6 +1127,108 @@ public class DCCManager implements DCCServerManager.UploadListener, DCCClient.Cl
             return true;
         }
         return false;
+    }
+
+    /**
+     * Checks if an IPv6 address is non-routable (ULA, link-local, etc.)
+     * @param addr Inet6Address to check
+     * @return true if the address should not be used for DCC connections
+     */
+    private static boolean isNonRoutableIPv6(InetAddress addr) {
+        if (!(addr instanceof java.net.Inet6Address)) return false;
+        byte[] bytes = addr.getAddress();
+        if (bytes.length != 16) return true;
+        // fe80::/10 - Link-local
+        if ((bytes[0] & 0xFF) == 0xFE && (bytes[1] & 0xC0) == 0x80) return true;
+        // fc00::/7 - Unique Local Address (ULA)
+        if ((bytes[0] & 0xFE) == 0xFC) return true;
+        // ff00::/8 - Multicast
+        if ((bytes[0] & 0xFF) == 0xFF) return true;
+        // ::1 - Loopback
+        if (addr.isLoopbackAddress()) return true;
+        // ::/128 - Unspecified
+        boolean allZero = true;
+        for (byte b : bytes) {
+            if (b != 0) { allZero = false; break; }
+        }
+        if (allZero) return true;
+        return false;
+    }
+
+    public static String getLocalIP() {
+        String ipv4Address = null;
+        String ipv6Address = null;
+        
+        try {
+            Enumeration<NetworkInterface> interfaces = NetworkInterface.getNetworkInterfaces();
+            while (interfaces.hasMoreElements()) {
+                NetworkInterface iface = interfaces.nextElement();
+                // Skip loopback, virtual, and down interfaces
+                if (iface.isLoopback() || iface.isVirtual() || !iface.isUp())
+                    continue;
+                Enumeration<InetAddress> addrs = iface.getInetAddresses();
+                while (addrs.hasMoreElements()) {
+                    InetAddress addr = addrs.nextElement();
+                    if (addr.isLoopbackAddress())
+                        continue;
+                    String hostAddr = addr.getHostAddress();
+                    if (hostAddr == null) continue;
+                    
+                    if (addr instanceof java.net.Inet4Address) {
+                        // Filter out non-routable IPv4 addresses
+                        if (isNonRoutableAddress(hostAddr))
+                            continue;
+                        // Prefer IPv4 for DCC compatibility
+                        if (ipv4Address == null) {
+                            ipv4Address = hostAddr;
+                        }
+                    } else if (addr instanceof java.net.Inet6Address) {
+                        // Filter out non-routable IPv6 addresses
+                        if (isNonRoutableIPv6(addr))
+                            continue;
+                        if (ipv6Address == null) {
+                            ipv6Address = hostAddr;
+                        }
+                    }
+                }
+            }
+        } catch (SocketException ignored) {
+        }
+        
+        // Prefer IPv4 for DCC compatibility, fall back to IPv6
+        if (ipv4Address != null) {
+            Log.d("DCCManager", "Using IPv4 for DCC: " + ipv4Address);
+            return ipv4Address;
+        }
+        if (ipv6Address != null) {
+            Log.d("DCCManager", "Using IPv6 for DCC: " + ipv6Address);
+            return ipv6Address;
+        }
+        
+        // Fallback: try to get local host address
+        try {
+            InetAddress localHost = InetAddress.getLocalHost();
+            if (!localHost.isLoopbackAddress()) {
+                String hostAddr = localHost.getHostAddress();
+                if (hostAddr != null) {
+                    if (localHost instanceof java.net.Inet4Address) {
+                        if (!isNonRoutableAddress(hostAddr)) {
+                            Log.d("DCCManager", "Using fallback IPv4: " + hostAddr);
+                            return hostAddr;
+                        }
+                    } else if (localHost instanceof java.net.Inet6Address) {
+                        if (!isNonRoutableIPv6(localHost)) {
+                            Log.d("DCCManager", "Using fallback IPv6: " + hostAddr);
+                            return hostAddr;
+                        }
+                    }
+                }
+            }
+        } catch (Exception e) {
+            Log.w("DCCManager", "Failed to get fallback local IP", e);
+        }
+        Log.w("DCCManager", "No suitable local IP found for DCC");
+        return null;
     }
 
 

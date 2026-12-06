@@ -3,7 +3,7 @@ apply plugin: 'kotlin-android'
 apply plugin: 'io.mrarm.irc.build.settings-builder'
 
 android {
-    compileSdkVersion 36
+    compileSdkVersion 35
     defaultConfig {
         applicationId "io.mrarm.irc"
         minSdkVersion 21

@@ -204,7 +204,7 @@ public class MessageBuilder {
         mEventMessageShowHostname = mgr.getBoolean(MessageFormatSettings.PREF_MESSAGE_FORMAT_EVENT_HOSTNAME, mEventMessageShowHostname);
     }
 
-    public void saveFormats() {
+    public synchronized void saveFormats() {
         SharedPreferences.Editor mgr = mContext.getSharedPreferences(
                 mContext.getPackageName() + "_preferences", Context.MODE_PRIVATE).edit();
         mgr.putString(MessageFormatSettings.PREF_MESSAGE_TIME_FORMAT, mMessageTimeFormat.toPattern());
@@ -231,11 +231,11 @@ public class MessageBuilder {
         return null;
     }
 
-    public SimpleDateFormat getMessageTimeFormat() {
+    public synchronized SimpleDateFormat getMessageTimeFormat() {
         return mMessageTimeFormat;
     }
 
-    public void setMessageTimeFormat(String format) {
+    public synchronized void setMessageTimeFormat(String format) {
         mMessageTimeFormat = new SimpleDateFormat(format, Locale.getDefault());
     }
 
@@ -304,7 +304,10 @@ public class MessageBuilder {
     }
 
     public CharSequence createTimestamp(Date date, boolean addDefaultColorSpan) {
-        String ds = getMessageTimeFormat().format(date);
+        String ds;
+        synchronized (this) {
+            ds = mMessageTimeFormat.format(date);
+        }
         if (!mMessageTimeFixedWidth && !addDefaultColorSpan)
             return ds;
         SpannableString ret = new SpannableString(ds + (mMessageTimeFixedWidth ? " " : ""));

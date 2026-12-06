@@ -25,6 +25,15 @@ public class IRCApplication extends Application implements Application.ActivityL
     @Override
     public void onCreate() {
         super.onCreate();
+        
+        Thread.UncaughtExceptionHandler defaultHandler = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((thread, throwable) -> {
+            Log.e("IRCApplication", "Uncaught exception in thread " + thread.getName(), throwable);
+            if (defaultHandler != null) {
+                defaultHandler.uncaughtException(thread, throwable);
+            }
+        });
+
         // Use standard SSL validation for HTTPS (images)
         // IRC SSL connections use UserOverrideTrustManager separately in ServerConnectionInfo
         OkHttpClient client = new OkHttpClient.Builder()
@@ -132,12 +141,20 @@ public class IRCApplication extends Application implements Application.ActivityL
         }
         for (Activity activity : activities)
             activity.finish();
+        
+        // Proper shutdown order:
+        // 1. Stop background service
+        IRCService.stop(this);
+        // 2. Disconnect servers and cleanup connections
         ServerConnectionManager.destroyInstance();
+        // 3. Stop storage manager and close DB connections
         ChatLogStorageManager storageManager = ChatLogStorageManager.getInstance(this);
         storageManager.destroy();
-        IRCService.stop(this);
-        ServerConnectionInfo.shutdownDnsExecutor();
+        // 4. Cancel active DCC transfers and clear DCC manager
         DCCManager.clearInstance();
+        // 5. Shutdown shared DNS executor
+        ServerConnectionInfo.shutdownDnsExecutor();
+        // 6. Shutdown all remaining closeables idempotently
         shutdownAllCloseables();
         return true;
     }

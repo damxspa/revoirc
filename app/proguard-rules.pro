@@ -1,41 +1,42 @@
-# Add project specific ProGuard rules here.
-# By default, the flags in this file are appended to flags specified
-# in /home/paul/Documents/app/android-sdk/tools/proguard/proguard-android.txt
-# You can edit the include path and order by changing the proguardFiles
-# directive in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# ProGuard rules for RevoIRC
 
-# Add any project specific keep options here:
+-keepattributes SourceFile,LineNumberTable,Signature,*Annotation*
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
-
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
--keepattributes SourceFile,LineNumberTable
-
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
-
--dontobfuscate
 -optimizations !code/allocation/variable
 
+# Keep RecyclerView EntryHolders
 -keep public class * extends io.mrarm.irc.util.EntryRecyclerViewAdapter$EntryHolder {
     <init>(...);
 }
 
+# Keep Custom Views instantiated from XML
+-keepclassmembers class * extends android.view.View {
+    public <init>(android.content.Context);
+    public <init>(android.content.Context, android.util.AttributeSet);
+    public <init>(android.content.Context, android.util.AttributeSet, int);
+}
+
+# Keep settings callback methods referenced via reflection
+-keepclassmembers class * {
+    @io.mrarm.irc.config.SettingChangeCallback <methods>;
+    @io.mrarm.irc.config.UiSettingChangeCallback <methods>;
+}
+
+# Keep configuration models serialized with GSON
+-keep class io.mrarm.irc.config.** { *; }
+-keepclassmembers class io.mrarm.irc.config.** { *; }
+-keep class io.mrarm.irc.ServerConnectionManager$ConnectedServerInfo { *; }
+-keep class io.mrarm.irc.ServerConnectionManager$ConnectedServersList { *; }
+
+# Keep chatlib DTOs
+-keep class io.mrarm.chatlib.dto.** { *; }
+
+# Third-party library warnings to ignore
 -dontwarn org.spongycastle.**
 -dontwarn org.junit.**
 -dontwarn android.test.**
 
-# gson
+# GSON type adapters
 -keep class * extends com.google.gson.TypeAdapter
 -keep class * implements com.google.gson.TypeAdapterFactory
 -keep class * implements com.google.gson.JsonSerializer

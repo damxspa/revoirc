@@ -203,12 +203,22 @@ public class NotificationManager {
                     .setContentText(longBuilder.toString())
                     .setContentIntent(intent);
         } else {
+            int msgCount = first.getNotificationMessageCount();
+            if (msgCount <= 0) {
+                NotificationManagerCompat.from(context).cancel(CHAT_SUMMARY_NOTIFICATION_ID);
+                return;
+            }
+            ChannelNotificationManager.NotificationMessage lastMsg = first.getNotificationMessage(msgCount - 1);
+            if (lastMsg == null) {
+                NotificationManagerCompat.from(context).cancel(CHAT_SUMMARY_NOTIFICATION_ID);
+                return;
+            }
             PendingIntent intent = PendingIntent.getActivity(context, CHAT_SUMMARY_NOTIFICATION_ID,
                     MainActivity.getLaunchIntent(context, first.getConnection(), first.getChannel()),
                     PendingIntent.FLAG_CANCEL_CURRENT | IRCService.getPendingIntentFlagsMutable());
             notification
                     .setContentTitle(first.getChannel())
-                    .setContentText(first.getNotificationMessage(first.getNotificationMessageCount() - 1).getNotificationText(context))
+                    .setContentText(lastMsg.getNotificationText(context))
                     .setContentIntent(intent);
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&

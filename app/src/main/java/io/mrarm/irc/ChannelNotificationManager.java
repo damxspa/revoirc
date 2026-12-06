@@ -243,7 +243,7 @@ public class ChannelNotificationManager implements NotificationCountStorage.OnCh
         }
     }
 
-    public static void createChannel(Context context, NotificationRule rule) {
+    public static synchronized void createChannel(Context context, NotificationRule rule) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || rule.settings.noNotification)
             return;
         NotificationRuleManager.loadUserRuleSettings(context);

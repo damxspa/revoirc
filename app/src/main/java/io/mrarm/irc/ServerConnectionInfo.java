@@ -624,7 +624,6 @@ public class ServerConnectionInfo {
         }
 
         // Check state under lock to prevent race with disconnect/connect
-        boolean shouldConnect = false;
         synchronized (mLock) {
             if (mIsClosed || mDisconnecting || mUserDisconnectRequest) {
                 // Don't reconnect if we're closing or user explicitly disconnected
@@ -636,8 +635,9 @@ public class ServerConnectionInfo {
             }
             
             if (AppSettings.isReconnectOnConnectivityChangeEnabled()) {
-                // Immediate connect on connectivity change
-                shouldConnect = true;
+                // Debounce rapid connectivity changes (2000 ms delay to let network stabilize)
+                Log.i("ServerConnectionInfo", "Scheduling debounced reconnect on connectivity change for " + getName());
+                mReconnectHandler.postDelayed(mReconnectRunnable, 2000L);
             } else if (mReconnectQueueTime != -1L) {
                 long reconnectDelay = mManager.getReconnectDelay(mCurrentReconnectAttempt);
                 if (reconnectDelay == -1) {
@@ -648,15 +648,11 @@ public class ServerConnectionInfo {
                 long remainingDelay = reconnectDelay - (System.nanoTime() - mReconnectQueueTime) / 1000000L;
                 Log.i("ServerConnectionInfo", "Scheduling reconnect for " + getName() + " in " + remainingDelay + " ms");
                 if (remainingDelay <= 0L) {
-                    shouldConnect = true;
+                    mReconnectHandler.post(mReconnectRunnable);
                 } else {
                     mReconnectHandler.postDelayed(mReconnectRunnable, remainingDelay);
                 }
             }
-        }
-        
-        if (shouldConnect) {
-            connect();
         }
     }
     

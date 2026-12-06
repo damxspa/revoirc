@@ -2,7 +2,9 @@ package io.mrarm.irc;
 
 import android.content.Context;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
+import android.util.Log;
 import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -55,6 +57,57 @@ public class IRCLinkActivity extends ThemedActivity {
             return;
         }
 
+        Uri uri = getIntent().getData();
+        // Validate scheme - only allow irc and ircs
+        String scheme = uri.getScheme();
+        if (scheme == null || (!scheme.equals("irc") && !scheme.equals("ircs"))) {
+            finish();
+            return;
+        }
+
+        String host = uri.getHost();
+        if (host == null || host.isEmpty()) {
+            finish();
+            return;
+        }
+
+        // Validate hostname against configured servers (allowlist)
+        ServerConfigManager configManager = ServerConfigManager.getInstance(this);
+        boolean hostAllowed = false;
+        for (ServerConfigData server : configManager.getServers()) {
+            if (host.equalsIgnoreCase(server.address)) {
+                hostAllowed = true;
+                break;
+            }
+        }
+        // If no servers configured yet, allow any host (for initial setup)
+        if (configManager.getServers().isEmpty()) {
+            hostAllowed = true;
+        }
+        if (!hostAllowed) {
+            Log.w("IRCLinkActivity", "Host not in allowlist: " + host);
+            finish();
+            return;
+        }
+
+        // Extract channel from path
+        String path = uri.getPath();
+        String channel = "";
+        if (path != null && path.length() > 1) {
+            channel = path.substring(1); // Remove leading '/'
+        }
+        if (channel.isEmpty()) {
+            Intent intent = new Intent(this, EditServerActivity.class);
+            intent.putExtra(EditServerActivity.ARG_NAME, host);
+            intent.putExtra(EditServerActivity.ARG_ADDRESS, host);
+            startActivity(intent);
+            finish();
+            return;
+        }
+
+        mHostName = host;
+        mChannelName = prefixChannelIfNeeded(channel);
+
         RecyclerView recyclerView = new RecyclerView(this);
         setContentView(recyclerView);
         if (getSupportActionBar() != null) {
@@ -62,34 +115,6 @@ public class IRCLinkActivity extends ThemedActivity {
         }
 
         recyclerView.setLayoutManager(new LinearLayoutManager(this));
-
-        String str = getIntent().getData().toString();
-        int iof = str.indexOf("://");
-        if (iof == -1) {
-            iof = str.indexOf(":/");
-            if (iof == -1) {
-                finish();
-                return;
-            }
-            iof += 2;
-        } else {
-            iof += 3;
-        }
-        while (str.length() > iof && str.charAt(iof) == '/')
-            iof++;
-        str = str.substring(iof);
-        iof = str.indexOf('/');
-        if (iof == -1 || iof == str.length() - 1) {
-            Intent intent = new Intent(this, EditServerActivity.class);
-            intent.putExtra(EditServerActivity.ARG_NAME, str);
-            intent.putExtra(EditServerActivity.ARG_ADDRESS, str);
-            startActivity(intent);
-
-            finish();
-            return;
-        }
-        mHostName = str.substring(0, iof);
-        mChannelName = prefixChannelIfNeeded(str.substring(iof + 1));
 
         LinkServerListAdapter adapter = new LinkServerListAdapter(
                 this, mHostName, mChannelName);

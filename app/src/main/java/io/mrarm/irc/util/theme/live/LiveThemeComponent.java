@@ -48,7 +48,7 @@ public class LiveThemeComponent {
         return mLiveThemeManager;
     }
 
-    private static Resources.Theme getThemeForContext(Context context) {
+    private static synchronized Resources.Theme getThemeForContext(Context context) {
         WeakReference<Resources.Theme> retWeak = sThemeCache.get(context);
         Resources.Theme ret = null;
         if (retWeak != null)
