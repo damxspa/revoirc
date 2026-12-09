@@ -178,8 +178,8 @@ public class ServerCertificateManager {
         sPhantomRefs.put(mPhantomRef, keyStoreFile.getAbsolutePath());
         
         if (keyStoreFile != null && keyStoreFile.exists()) { // keyStoreFile is never null in practice, but defensive check
-            try {
-                loadKeyStore(new FileInputStream(mKeyStoreFile));
+            try (FileInputStream fis = new FileInputStream(mKeyStoreFile)) {
+                loadKeyStore(fis);
             } catch (Exception e) {
                 Log.w(TAG, "Failed to load keystore", e);
                 mKeyStore = null;
@@ -234,7 +234,22 @@ public class ServerCertificateManager {
 
     public void saveKeyStore() throws KeyStoreException, IOException, CertificateException,
             NoSuchAlgorithmException {
-        saveKeyStore(new FileOutputStream(mKeyStoreFile));
+        if (mKeyStoreFile == null)
+            return;
+        File parent = mKeyStoreFile.getParentFile();
+        File tempFile = File.createTempFile("keystore", ".tmp", parent != null ? parent : mKeyStoreFile.getAbsoluteFile().getParentFile());
+        try (FileOutputStream fos = new FileOutputStream(tempFile)) {
+            saveKeyStore(fos);
+            fos.flush();
+        }
+        if (!tempFile.renameTo(mKeyStoreFile)) {
+            if (mKeyStoreFile.exists() && !mKeyStoreFile.delete()) {
+                Log.w(TAG, "Failed to delete old keystore file for atomic swap");
+            }
+            if (!tempFile.renameTo(mKeyStoreFile)) {
+                throw new IOException("Failed to replace keystore file with updated version");
+            }
+        }
     }
 
     public void addCertificateException(X509Certificate certificate) {

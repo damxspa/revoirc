@@ -113,7 +113,16 @@ public class BackupManager {
             ServerConfigManager configManager = ServerConfigManager.getInstance(context);
             for (ServerConfigData data : configManager.getServers()) {
                 writer = new StringWriter();
-                SettingsHelper.getGson().toJson(data, writer);
+                ServerConfigData exportData = data;
+                if (password == null || password.isEmpty()) {
+                    // Create a sanitized copy to prevent leaking passwords in plaintext backups
+                    exportData = SettingsHelper.getGson().fromJson(
+                            SettingsHelper.getGson().toJson(data), ServerConfigData.class);
+                    exportData.pass = null;
+                    exportData.authPass = null;
+                    exportData.authCertPrivKey = null;
+                }
+                SettingsHelper.getGson().toJson(exportData, writer);
                 params.setFileNameInZip(BACKUP_SERVER_PREFIX + data.uuid + BACKUP_SERVER_SUFFIX);
                 zipFile.addStream(new ByteArrayInputStream(writer.toString().getBytes()), params);
                 File sslCertsFile = configManager.getServerSSLCertsFile(data.uuid);

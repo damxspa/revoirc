@@ -54,6 +54,8 @@ public abstract class UPnPRemoteCall {
 
         HttpURLConnection connection = (HttpURLConnection) serviceEndpoint.openConnection();
         try {
+            connection.setConnectTimeout(5000);
+            connection.setReadTimeout(10000);
             connection.setDoOutput(true);
             connection.addRequestProperty("Content-Type", "text/xml; charset=\"utf-8\"");
             connection.addRequestProperty("SOAPAction", "\"" + getSOAPAction() + "\"");
@@ -81,7 +83,10 @@ public abstract class UPnPRemoteCall {
                  ByteArrayOutputStream responseBytesBuilder = new ByteArrayOutputStream()) {
                 byte[] buf = new byte[1024 * 4];
                 int n;
+                final int MAX_RESPONSE_BYTES = 1024 * 1024; // 1 MiB cap vs. hostile gateways
                 while ((n = stream.read(buf)) >= 0) {
+                    if (responseBytesBuilder.size() + n > MAX_RESPONSE_BYTES)
+                        throw new IOException("UPnP response exceeds size limit");
                     responseBytesBuilder.write(buf, 0, n);
                 }
                 responseBytes = responseBytesBuilder.toByteArray();

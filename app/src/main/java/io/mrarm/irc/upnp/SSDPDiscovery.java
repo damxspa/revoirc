@@ -6,6 +6,7 @@ import android.util.Log;
 import java.io.IOException;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.SocketException;
 import java.net.SocketTimeoutException;
@@ -99,16 +100,22 @@ public class SSDPDiscovery {
                 }
                 i = j + 2;
             }
-            return new Response(headers);
+            return new Response(headers, mReceivePacket.getAddress());
         }
     }
 
     public static class Response {
 
-        private Map<String, String> mHeaders;
+        private final Map<String, String> mHeaders;
+        private final InetAddress mSourceAddress;
 
-        public Response(Map<String, String> headers) {
+        public Response(Map<String, String> headers, InetAddress sourceAddress) {
             mHeaders = headers;
+            mSourceAddress = sourceAddress;
+        }
+
+        public InetAddress getSourceAddress() {
+            return mSourceAddress;
         }
 
         public String get(String header) {

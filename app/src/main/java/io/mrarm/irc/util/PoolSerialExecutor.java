@@ -121,13 +121,9 @@ public class PoolSerialExecutor implements ExecutorService {
         if (mShutdown.get()) {
             throw new IllegalStateException("Executor has been shutdown");
         }
-        return mParentExecutor.submit(() -> {
-            synchronized (this) {
-                mQueue.add(() -> {}
-); // dummy to trigger execution
-            }
-            return task.call();
-        });
+        java.util.concurrent.FutureTask<T> future = new java.util.concurrent.FutureTask<>(task);
+        execute(future);
+        return future;
     }
 
     @Override

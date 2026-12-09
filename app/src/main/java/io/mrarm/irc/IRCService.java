@@ -74,10 +74,14 @@ public class IRCService extends Service implements ServerConnectionManager.Conne
     public static void start(Context context) {
         Intent intent = new Intent(context, IRCService.class);
         intent.setAction(ACTION_START_FOREGROUND);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
-            context.startForegroundService(intent);
-        else
-            context.startService(intent);
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O)
+                context.startForegroundService(intent);
+            else
+                context.startService(intent);
+        } catch (IllegalStateException e) {
+            Log.w(TAG, "Failed to start foreground service from current state", e);
+        }
     }
     public static void stop(Context context) {
         context.stopService(new Intent(context, IRCService.class));
@@ -296,7 +300,7 @@ public class IRCService extends Service implements ServerConnectionManager.Conne
         }
         if (mWakeLock != null && !mWakeLock.isHeld()) {
             try {
-                mWakeLock.acquire();
+                mWakeLock.acquire(30 * 60 * 1000L); // 30 mins max safety timeout
                 Log.i(TAG, "WakeLock acquired for IRCService");
             } catch (Exception e) {
                 Log.e(TAG, "Failed to acquire wake lock", e);

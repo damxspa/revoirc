@@ -116,6 +116,8 @@ public class UserOverrideTrustManager implements X509TrustManager, HostnameVerif
     @Override
     public void checkServerTrusted(X509Certificate[] chain, String authType)
             throws CertificateException {
+        if (chain == null || chain.length == 0)
+            throw new CertificateException("Certificate chain is empty");
         try {
             if (sDefaultTrustManager == null)
                 throw new CertificateException("No default trust manager");
@@ -133,13 +135,12 @@ public class UserOverrideTrustManager implements X509TrustManager, HostnameVerif
                     X509Certificate cert = chain[0];
                     Boolean result;
                     try {
-                        // Reduced timeout to 30 seconds with cleaner cancellation
                         result = askUser(cert, R.string.certificate_bad_cert).get(30, TimeUnit.SECONDS);
                     } catch (java.util.concurrent.TimeoutException e4) {
                         Log.w(TAG, "User did not respond to certificate prompt in time");
                         throw new CertificateException("Certificate validation prompt timed out");
                     }
-                    if (result == null || !result)
+                    if (!Boolean.TRUE.equals(result))
                         throw new UserRejectedCertificateException();
                 } catch (InterruptedException e3) {
                     Thread.currentThread().interrupt();
@@ -164,7 +165,10 @@ public class UserOverrideTrustManager implements X509TrustManager, HostnameVerif
             return true;
         X509Certificate cert;
         try {
-            cert = (X509Certificate) session.getPeerCertificates()[0];
+            java.security.cert.Certificate[] certs = session.getPeerCertificates();
+            if (certs == null || certs.length == 0 || !(certs[0] instanceof X509Certificate))
+                return false;
+            cert = (X509Certificate) certs[0];
         } catch (SSLPeerUnverifiedException e) {
             Log.e(TAG, "Error while trying to get certificate info");
             return false;
@@ -187,8 +191,8 @@ public class UserOverrideTrustManager implements X509TrustManager, HostnameVerif
         }
         Log.i(TAG, "Failed to verify hostname, asking user");
         try {
-            // Reduced timeout to 30 seconds
-            return askUser(cert, R.string.certificate_bad_hostname, ServerCertificateManager.buildCertAppliesToString(cert), hostname).get(30, TimeUnit.SECONDS);
+            Boolean res = askUser(cert, R.string.certificate_bad_hostname, ServerCertificateManager.buildCertAppliesToString(cert), hostname).get(30, TimeUnit.SECONDS);
+            return Boolean.TRUE.equals(res);
         } catch (java.util.concurrent.TimeoutException e) {
             Log.w(TAG, "User did not respond to hostname verification prompt in time");
             return false;

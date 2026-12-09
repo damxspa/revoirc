@@ -108,7 +108,9 @@ public class ChatExportManager {
         Handler mainHandler = new Handler(Looper.getMainLooper());
         sExportExecutor.execute(() -> {
             try {
-                File exportDir = new File(context.getCacheDir(), "chat_export_" + FILE_DATE_FORMAT.format(new Date()));
+                File exportsRoot = new File(context.getCacheDir(), "exports");
+                if (!exportsRoot.exists()) exportsRoot.mkdirs();
+                File exportDir = new File(exportsRoot, "chat_export_" + FILE_DATE_FORMAT.format(new Date()));
                 if (exportDir.exists()) {
                     deleteRecursive(exportDir);
                 }
@@ -188,7 +190,7 @@ public class ChatExportManager {
                 if (serverUUID != null && !servers.isEmpty()) {
                     zipFileName = "IRC_Logs_" + servers.get(0).name.replaceAll("[^a-zA-Z0-9.-]", "_") + "_" + FILE_DATE_FORMAT.format(new Date()) + ".zip";
                 }
-                File zipFile = new File(context.getCacheDir(), zipFileName);
+                File zipFile = new File(exportsRoot, zipFileName);
                 if (zipFile.exists() && !zipFile.delete()) {
                     Log.w("ChatExportManager", "Failed to delete existing zip file: " + zipFile.getAbsolutePath());
                 }
@@ -443,7 +445,11 @@ public class ChatExportManager {
                 if (fileName.isEmpty())
                     fileName = "server";
                 String suffix = format == ExportFormat.HTML ? ".html" : ".txt";
-                File outputFile = new File(context.getCacheDir(),
+                File exportsRoot = new File(context.getCacheDir(), "exports");
+                if (!exportsRoot.exists() && !exportsRoot.mkdirs()) {
+                    Log.w("ChatExportManager", "Failed to create exports root dir");
+                }
+                File outputFile = new File(exportsRoot,
                         fileName + "_" + FILE_DATE_FORMAT.format(new Date()) + suffix);
 
                 exportChannel(context, storageApi, channelName, outputFile, format, server.name);

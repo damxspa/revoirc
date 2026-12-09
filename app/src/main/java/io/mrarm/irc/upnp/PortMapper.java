@@ -6,6 +6,7 @@ import org.xml.sax.SAXException;
 
 import java.io.IOException;
 import java.net.DatagramSocket;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.URL;
 import java.util.Random;
@@ -31,6 +32,14 @@ public class PortMapper {
             discovery.sendSearch(UPnPTypes.UPNP_INTERNET_GATEWAY_DEVICE_V1, 1);
             SSDPDiscovery.Response response;
             while ((response = discovery.receive()) != null) {
+                // SSRF guard: only accept description URLs on private/link-local LAN hosts,
+                // and require the SSDP responder itself to be on the LAN (not public internet).
+                String descLoc = response.getDescriptionLocation();
+                if (descLoc == null || !isLanUrl(descLoc)
+                        || !isLanAddress(response.getSourceAddress())) {
+                    Log.w("PortMapper", "Skipping non-LAN SSDP response: " + descLoc);
+                    continue;
+                }
                 Log.d("PortMapper", "Found device using SSDP: " +
                         response.getDescriptionLocation());
                 UPnPDeviceDescription.Service service = getWANService(response);
@@ -182,6 +191,23 @@ public class PortMapper {
         try (DatagramSocket socket = new DatagramSocket()) {
             socket.connect(new InetSocketAddress(host, targetUrl.getPort() != -1 ? targetUrl.getPort() : 80));
             return socket.getLocalAddress().getHostAddress();
+        }
+    }
+
+    public static boolean isLanAddress(InetAddress addr) {
+        if (addr == null) return false;
+        return addr.isSiteLocalAddress() || addr.isLoopbackAddress() || addr.isLinkLocalAddress();
+    }
+
+    public static boolean isLanUrl(String urlString) {
+        try {
+            URL url = new URL(urlString);
+            String host = url.getHost();
+            if (host == null) return false;
+            InetAddress addr = InetAddress.getByName(host);
+            return isLanAddress(addr);
+        } catch (Exception e) {
+            return false;
         }
     }
 

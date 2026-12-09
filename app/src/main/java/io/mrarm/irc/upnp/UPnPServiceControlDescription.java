@@ -26,12 +26,24 @@ public class UPnPServiceControlDescription {
         connection.setReadTimeout(5000);
         XMLReader reader;
         try {
-            reader = SAXParserFactory.newInstance().newSAXParser().getXMLReader();
+            SAXParserFactory factory = SAXParserFactory.newInstance();
+            factory.setNamespaceAware(true);
+            try {
+                factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+                factory.setFeature("http://xml.org/sax/features/external-general-entities", false);
+                factory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+                factory.setFeature("http://javax.xml.XMLConstants/feature/secure-processing", true);
+            } catch (Throwable ignored) {
+            }
+            factory.setXIncludeAware(false);
+            reader = factory.newSAXParser().getXMLReader();
         } catch (ParserConfigurationException e) {
             throw new RuntimeException(e);
         }
         reader.setContentHandler(new SAXRootParser(reader, this));
-        reader.parse(new InputSource(connection.getInputStream()));
+        try (java.io.InputStream stream = connection.getInputStream()) {
+            reader.parse(new InputSource(stream));
+        }
     }
 
     public List<Action> getActionList() {

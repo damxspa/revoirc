@@ -711,15 +711,16 @@ public class DCCManager implements DCCServerManager.UploadListener, DCCClient.Cl
             }
 
             if (downloadUri != null) {
-                try (OutputStream stream = mContext.getContentResolver().openOutputStream(downloadUri)) {
-                    if (!(stream instanceof FileOutputStream))
-                        throw new IOException("stream is not a file");
-                    file = ((FileOutputStream) stream).getChannel();
-                    synchronized (this) {
-                        mDownloadedTo = downloadUri;
-                    }
-                    Log.d("DCCManager", "Starting a download: " + downloadUri.toString());
+                OutputStream stream = mContext.getContentResolver().openOutputStream(downloadUri);
+                if (!(stream instanceof FileOutputStream)) {
+                    if (stream != null) stream.close();
+                    throw new IOException("stream is not a file");
                 }
+                file = ((FileOutputStream) stream).getChannel();
+                synchronized (this) {
+                    mDownloadedTo = downloadUri;
+                }
+                Log.d("DCCManager", "Starting a download: " + downloadUri.toString());
             } else {
                 if (mDownloadDirectory == null)
                     throw new IOException("Download directory is null");
@@ -733,13 +734,12 @@ public class DCCManager implements DCCServerManager.UploadListener, DCCClient.Cl
                             (ext != null ? "." + ext : ""));
                     attempt++;
                 }
-                try (FileOutputStream output = new FileOutputStream(filePath)) {
-                    file = output.getChannel();
-                    synchronized (this) {
-                        mDownloadedTo = Uri.fromFile(filePath);
-                    }
-                    Log.d("DCCManager", "Starting a download: " + filePath.getAbsolutePath());
+                FileOutputStream output = new FileOutputStream(filePath);
+                file = output.getChannel();
+                synchronized (this) {
+                    mDownloadedTo = Uri.fromFile(filePath);
                 }
+                Log.d("DCCManager", "Starting a download: " + filePath.getAbsolutePath());
             }
 
             try {
@@ -759,11 +759,20 @@ public class DCCManager implements DCCServerManager.UploadListener, DCCClient.Cl
                             mFileSize, mReverseUploadId);
                     connection.getApiInstance().sendMessage(mSender.getNick(), message, null, null);
                 } else {
-                    SocketChannel socket = SocketChannel.open(
-                            new InetSocketAddress(mAddress, mPort));
+                    if (mAddress == null || mAddress.isEmpty()) {
+                        throw new IOException("Invalid DCC target address");
+                    }
+                    InetAddress inetAddress = InetAddress.getByName(mAddress);
+                    if (inetAddress.isLoopbackAddress() || inetAddress.isAnyLocalAddress()) {
+                        throw new IOException("Refusing DCC connection to loopback/anylocal address: " + mAddress);
+                    }
+                    SocketChannel socket = SocketChannel.open();
+                    socket.socket().connect(new InetSocketAddress(inetAddress, mPort), 10000);
                     synchronized (this) {
-                        if (mCancelled)
+                        if (mCancelled) {
+                            socket.close();
                             throw new CancelledException();
+                        }
                         mClient = new DCCClient(file, 0L, mFileSize);
                     }
                     mClient.setCloseListener(DCCManager.this);
@@ -771,7 +780,8 @@ public class DCCManager implements DCCServerManager.UploadListener, DCCClient.Cl
                 }
             } catch (Exception e) {
                 try {
-                    file.close();
+                    if (file != null)
+                        file.close();
                 } catch (IOException ignored) {
                 }
                 synchronized (this) {
