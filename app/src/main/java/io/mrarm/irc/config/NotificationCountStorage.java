@@ -125,10 +125,17 @@ public class NotificationCountStorage implements AutoCloseable {
 
     @Override
     public void close() {
-        if (mClosed) {
-            return; // Already closed
+        synchronized (mDatabaseLock) {
+            if (mClosed) {
+                return; // Already closed
+            }
+            mClosed = true;
         }
-        mClosed = true;
+        synchronized (NotificationCountStorage.class) {
+            if (sInstance == this) {
+                sInstance = null;
+            }
+        }
         
         SettableFuture<Void> s = new SettableFuture<>();
         mHandler.post(() -> {

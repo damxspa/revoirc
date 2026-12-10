@@ -101,9 +101,12 @@ public class ChatLogStorageManager implements ServerConfigManager.ConnectionsLis
         }
     };
 
+    private final Context mContext;
+
     public ChatLogStorageManager(Context context) {
-        mConnectionManager = ServerConnectionManager.getInstance(context);
-        mServerConfigManager = ServerConfigManager.getInstance(context);
+        mContext = context.getApplicationContext();
+        mConnectionManager = ServerConnectionManager.getInstance(mContext);
+        mServerConfigManager = ServerConfigManager.getInstance(mContext);
 
         SettingsHelper.registerCallbacks(this);
         onSettingChanged();
@@ -123,7 +126,7 @@ public class ChatLogStorageManager implements ServerConfigManager.ConnectionsLis
         }
         
         // Register storage change listeners
-        registerStorageListeners(context);
+        registerStorageListeners(mContext);
     }
 
     private void registerStorageListeners(Context context) {
@@ -165,7 +168,7 @@ public class ChatLogStorageManager implements ServerConfigManager.ConnectionsLis
         
         // Unregister storage listeners
         try {
-            mConnectionManager.getContext().unregisterReceiver(mStorageReceiver);
+            mContext.unregisterReceiver(mStorageReceiver);
         } catch (Exception e) {
             // Ignore if not registered
         }
@@ -549,11 +552,18 @@ public class ChatLogStorageManager implements ServerConfigManager.ConnectionsLis
 
         @Override
         public int compareTo(@NonNull DeletionCandidate o) {
+            if (this == o)
+                return 0;
             if (dateMs != o.dateMs)
                 return Long.compare(dateMs, o.dateMs);
             if (size != o.size)
                 return Long.compare(size, o.size);
-            return server.mServerConfig.uuid.compareTo(o.server.mServerConfig.uuid);
+            if (server != o.server && server != null && o.server != null && server.mServerConfig != null && o.server.mServerConfig != null) {
+                int res = server.mServerConfig.uuid.compareTo(o.server.mServerConfig.uuid);
+                if (res != 0)
+                    return res;
+            }
+            return Integer.compare(System.identityHashCode(this), System.identityHashCode(o));
         }
 
     }

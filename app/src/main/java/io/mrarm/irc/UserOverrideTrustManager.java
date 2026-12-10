@@ -174,16 +174,16 @@ public class UserOverrideTrustManager implements X509TrustManager, HostnameVerif
             return false;
         }
         try {
-            if (isTempTrustedCertificate(mServerUUID, cert)) {
-                Log.i(TAG, "Accepting hostname as a temporarily trusted certificate is being used");
-                return true;
-            }
-            if (mManager.hasCertificate(cert)) {
-                Log.i(TAG, "Accepting hostname as a custom cert is being used");
-                return true;
-            }
             boolean appliesToCert = ServerCertificateManager.certAppliesToHostname(cert, hostname);
             if (appliesToCert) {
+                if (isTempTrustedCertificate(mServerUUID, cert)) {
+                    Log.i(TAG, "Accepting hostname as a temporarily trusted certificate is being used");
+                    return true;
+                }
+                if (mManager.hasCertificate(cert)) {
+                    Log.i(TAG, "Accepting hostname as a custom cert is being used");
+                    return true;
+                }
                 return true;
             }
         } catch (Exception e) {

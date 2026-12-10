@@ -495,6 +495,10 @@ public class BackupManager {
      * Extracts all backup entries to staging directory preserving directory structure.
      */
     private static void extractAllToStaging(ZipFile zipFile, File stagingDir) throws ZipException, IOException {
+        String canonicalStagingDir = stagingDir.getCanonicalPath();
+        if (!canonicalStagingDir.endsWith(File.separator)) {
+            canonicalStagingDir += File.separator;
+        }
         for (Object header : zipFile.getFileHeaders()) {
             if (!(header instanceof FileHeader)) continue;
             FileHeader fileHeader = (FileHeader) header;
@@ -503,16 +507,20 @@ public class BackupManager {
             // Skip directory entries
             if (fileHeader.isDirectory()) continue;
             
-            // Prevent path traversal
-            if (fileName.contains("..") || fileName.startsWith("/") || fileName.startsWith("\\")) {
-                Log.w("BackupManager", "Skipping suspicious file name: " + fileName);
+            File destFile = new File(stagingDir, fileName);
+            String canonicalDestPath = destFile.getCanonicalPath();
+            
+            // Prevent Zip Slip / path traversal by checking canonical path
+            if (!canonicalDestPath.startsWith(canonicalStagingDir)) {
+                Log.w("BackupManager", "Skipping suspicious zip entry (outside staging dir): " + fileName);
                 continue;
             }
             
-            File destFile = new File(stagingDir, fileName);
             File parentDir = destFile.getParentFile();
-            if (parentDir != null && !parentDir.mkdirs()) {
-                Log.w("BackupManager", "Failed to create parent directory: " + parentDir.getAbsolutePath());
+            if (parentDir != null && !parentDir.exists()) {
+                if (!parentDir.mkdirs()) {
+                    Log.w("BackupManager", "Failed to create parent directory: " + parentDir.getAbsolutePath());
+                }
             }
             
             zipFile.extractFile(fileHeader, parentDir != null ? parentDir.getAbsolutePath() : stagingDir.getAbsolutePath(),
