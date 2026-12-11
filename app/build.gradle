@@ -37,6 +37,9 @@ android {
         disable 'BidiSpoofing'
         abortOnError false
     }
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
 }
 
 dependencies {

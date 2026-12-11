@@ -126,6 +126,13 @@ public class UserOverrideTrustManager implements X509TrustManager, HostnameVerif
             try {
                 mManager.checkServerTrusted(chain, authType);
             } catch (Exception e2) {
+                try {
+                    if (mManager.hasCertificate(chain[0])) {
+                        Log.i(TAG, "Accepting custom certificate from keystore");
+                        return;
+                    }
+                } catch (Exception ignored) {
+                }
                 if (isTempTrustedCertificate(mServerUUID, chain[0])) {
                     Log.i(TAG, "A temporarily trusted certificate is being used - trusting the server");
                     return;
@@ -174,16 +181,15 @@ public class UserOverrideTrustManager implements X509TrustManager, HostnameVerif
             return false;
         }
         try {
-            boolean appliesToCert = ServerCertificateManager.certAppliesToHostname(cert, hostname);
-            if (appliesToCert) {
-                if (isTempTrustedCertificate(mServerUUID, cert)) {
-                    Log.i(TAG, "Accepting hostname as a temporarily trusted certificate is being used");
-                    return true;
-                }
-                if (mManager.hasCertificate(cert)) {
-                    Log.i(TAG, "Accepting hostname as a custom cert is being used");
-                    return true;
-                }
+            if (isTempTrustedCertificate(mServerUUID, cert)) {
+                Log.i(TAG, "Accepting hostname as a temporarily trusted certificate is being used");
+                return true;
+            }
+            if (mManager.hasCertificate(cert)) {
+                Log.i(TAG, "Accepting hostname as a custom cert is being used");
+                return true;
+            }
+            if (ServerCertificateManager.certAppliesToHostname(cert, hostname)) {
                 return true;
             }
         } catch (Exception e) {

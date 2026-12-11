@@ -257,6 +257,7 @@ public class ServerCertificateManager {
             try {
                 createKeyStoreIfNull();
                 mKeyStore.setCertificateEntry("cert-" + UUID.randomUUID(), certificate);
+                mKeyStoreTrustManager = null;
                 if (mKeyStoreFile != null)
                     saveKeyStore();
             } catch (Exception e) {
@@ -271,6 +272,7 @@ public class ServerCertificateManager {
                 return;
             try {
                 mKeyStore.deleteEntry(alias);
+                mKeyStoreTrustManager = null;
                 if (mKeyStoreFile != null)
                     saveKeyStore();
             } catch (Exception e) {
