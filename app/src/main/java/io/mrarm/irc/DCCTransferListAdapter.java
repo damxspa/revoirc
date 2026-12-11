@@ -23,6 +23,8 @@ import java.io.File;
 import java.net.InetSocketAddress;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import io.mrarm.chatlib.irc.dcc.DCCServer;
 import io.mrarm.chatlib.irc.dcc.DCCServerManager;
@@ -44,6 +46,8 @@ public class DCCTransferListAdapter extends RecyclerView.Adapter implements
     private List<DCCServerManager.UploadEntry> mPendingUploads;
     private int mHistoryCount;
     private final List<DCCHistory.Entry> mHistoryUploads = new ArrayList<>();
+    private final ExecutorService mDbExecutor = Executors.newSingleThreadExecutor();
+    private boolean mIsFetchingHistory = false;
 
     public DCCTransferListAdapter(Activity activity) {
         mActivity = activity;
@@ -59,14 +63,21 @@ public class DCCTransferListAdapter extends RecyclerView.Adapter implements
                 continue;
             mPendingUploads.remove(ent);
         }
-        mHistoryCount = mDCCManager.getHistory().getEntryCount();
         mDCCManager.getHistory().addListener(this);
+        mDbExecutor.execute(() -> {
+            int count = mDCCManager.getHistory().getEntryCount();
+            mActivity.runOnUiThread(() -> {
+                mHistoryCount = count;
+                notifyDataSetChanged();
+            });
+        });
     }
 
     public void unregisterListeners() {
         mDCCManager.getServer().removeUploadListener(this);
         mDCCManager.removeDownloadListener(this);
         mDCCManager.getHistory().removeListener(this);
+        mDbExecutor.shutdown();
     }
 
     public ItemDecoration createItemDecoration() {
@@ -126,10 +137,21 @@ public class DCCTransferListAdapter extends RecyclerView.Adapter implements
     }
 
     private DCCHistory.Entry getHistoryEntry(int index) {
-        if (index >= mHistoryUploads.size()) {
-            int limit = ((index + 1 - mHistoryUploads.size() + 10 - 1) / 10) * 10;
-            mHistoryUploads.addAll(mDCCManager.getHistory()
-                    .getEntries(mHistoryUploads.size(), limit));
+        if (index >= mHistoryUploads.size() && !mIsFetchingHistory) {
+            mIsFetchingHistory = true;
+            int offset = mHistoryUploads.size();
+            int limit = ((index + 1 - offset + 10 - 1) / 10) * 10;
+            mDbExecutor.execute(() -> {
+                List<DCCHistory.Entry> newEntries = mDCCManager.getHistory().getEntries(offset, limit);
+                mActivity.runOnUiThread(() -> {
+                    mIsFetchingHistory = false;
+                    if (!newEntries.isEmpty()) {
+                        int start = mHistoryUploads.size();
+                        mHistoryUploads.addAll(newEntries);
+                        notifyItemRangeInserted(getHistoryStart() + start, newEntries.size());
+                    }
+                });
+            });
         }
         if (index >= mHistoryUploads.size())
             return null;
@@ -464,23 +486,28 @@ public class DCCTransferListAdapter extends RecyclerView.Adapter implements
         }
 
         private void delete() {
-            if (mFileUri != null && !mFileUri.isEmpty()) {
-                Uri uri = Uri.parse(mFileUri);
-                DocumentFile file = null;
-                if (uri.getScheme() != null && uri.getScheme().equals("file")) {
-                    String path = uri.getPath();
-                    if (path != null) {
-                        file = DocumentFile.fromFile(new File(path));
+                final String fileUri = mFileUri;
+                final long entryId = mEntryId;
+                final Context context = itemView.getContext();
+                new Thread(() -> {
+                    if (fileUri != null && !fileUri.isEmpty()) {
+                        Uri uri = Uri.parse(fileUri);
+                        DocumentFile file = null;
+                        if (uri.getScheme() != null && uri.getScheme().equals("file")) {
+                            String path = uri.getPath();
+                            if (path != null) {
+                                file = DocumentFile.fromFile(new File(path));
+                            }
+                        } else {
+                            file = DocumentFile.fromSingleUri(context, uri);
+                        }
+                        if (file != null && file.exists()) {
+                            if (!file.delete())
+                                Log.w("DCCTransferList", "Failed to delete DCC file: " + file.getUri());
+                        }
                     }
-                } else {
-                    file = DocumentFile.fromSingleUri(itemView.getContext(), uri);
-                }
-                if (file != null && file.exists()) {
-                    if (!file.delete())
-                        Log.w("DCCTransferList", "Failed to delete DCC file: " + file.getUri());
-                }
-            }
-            DCCManager.getInstance(itemView.getContext()).getHistory().removeEntry(mEntryId);
+                    DCCManager.getInstance(context).getHistory().removeEntry(entryId);
+                }, "DCC-HistoryDeleteThread").start();
         }
 
         public void bind(DCCHistory.Entry entry) {

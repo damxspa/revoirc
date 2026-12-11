@@ -142,20 +142,23 @@ public class IRCApplication extends Application implements Application.ActivityL
         for (Activity activity : activities)
             activity.finish();
         
-        // Proper shutdown order:
-        // 1. Stop background service
-        IRCService.stop(this);
-        // 2. Disconnect servers and cleanup connections
-        ServerConnectionManager.destroyInstance();
-        // 3. Stop storage manager and close DB connections
-        ChatLogStorageManager storageManager = ChatLogStorageManager.getInstance(this);
-        storageManager.destroy();
-        // 4. Cancel active DCC transfers and clear DCC manager
-        DCCManager.clearInstance();
-        // 5. Shutdown shared DNS executor
-        ServerConnectionInfo.shutdownDnsExecutor();
-        // 6. Shutdown all remaining closeables idempotently
-        shutdownAllCloseables();
+        // Execute heavy shutdown and resource cleanup off the UI thread to prevent ANR
+        new Thread(() -> {
+            // Proper shutdown order:
+            // 1. Stop background service
+            IRCService.stop(IRCApplication.this);
+            // 2. Disconnect servers and cleanup connections
+            ServerConnectionManager.destroyInstance();
+            // 3. Stop storage manager and close DB connections
+            ChatLogStorageManager storageManager = ChatLogStorageManager.getInstance(IRCApplication.this);
+            storageManager.destroy();
+            // 4. Cancel active DCC transfers and clear DCC manager
+            DCCManager.clearInstance();
+            // 5. Shutdown shared DNS executor
+            ServerConnectionInfo.shutdownDnsExecutor();
+            // 6. Shutdown all remaining closeables idempotently
+            shutdownAllCloseables();
+        }, "IRCApp-ShutdownThread").start();
         return true;
     }
 

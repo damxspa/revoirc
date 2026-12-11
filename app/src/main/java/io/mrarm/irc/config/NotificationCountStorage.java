@@ -155,14 +155,21 @@ public class NotificationCountStorage implements AutoCloseable {
                 mDatabaseLock.notifyAll();
             }
             s.set(null);
+            if (android.os.Looper.myLooper() != mHandlerThread.getLooper()) {
+                mHandlerThread.quit();
+            }
         });
-        try {
-            s.get(5, TimeUnit.SECONDS);
-        } catch (InterruptedException | ExecutionException | TimeoutException e) {
-            Log.w("NotifCountStorage", "Timeout waiting for close", e);
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+            try {
+                s.get(5, TimeUnit.SECONDS);
+            } catch (InterruptedException | ExecutionException | TimeoutException e) {
+                Log.w("NotifCountStorage", "Timeout waiting for close", e);
+            }
+            mHandlerThread.quit();
+        } else {
+            // When called from UI thread, quit handler thread asynchronously after flush
+            mHandler.post(() -> mHandlerThread.quit());
         }
-        // Shutdown handler thread after close completes
-        mHandlerThread.quit();
     }
 
     /**
