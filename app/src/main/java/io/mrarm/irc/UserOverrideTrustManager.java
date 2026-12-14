@@ -53,6 +53,17 @@ public class UserOverrideTrustManager implements X509TrustManager, HostnameVerif
         mManager = ServerCertificateManager.get(context, serverUUID);
     }
 
+    public static boolean isSameCertificate(X509Certificate c1, X509Certificate c2) {
+        if (c1 == c2) return true;
+        if (c1 == null || c2 == null) return false;
+        if (c1.equals(c2)) return true;
+        try {
+            return java.util.Arrays.equals(c1.getEncoded(), c2.getEncoded());
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     public static void addTempTrustedCertificate(UUID serverUUID, X509Certificate certificate) {
         if (serverUUID == null || certificate == null) return;
         synchronized (sTempTrustedCertificates) {
@@ -61,9 +72,12 @@ public class UserOverrideTrustManager implements X509TrustManager, HostnameVerif
                 certs = new ArrayList<>();
                 sTempTrustedCertificates.put(serverUUID, certs);
             }
-            if (!certs.contains(certificate)) {
-                certs.add(certificate);
+            for (X509Certificate existing : certs) {
+                if (isSameCertificate(existing, certificate)) {
+                    return;
+                }
             }
+            certs.add(certificate);
         }
     }
 
@@ -71,7 +85,13 @@ public class UserOverrideTrustManager implements X509TrustManager, HostnameVerif
         if (serverUUID == null || certificate == null) return false;
         synchronized (sTempTrustedCertificates) {
             List<X509Certificate> certs = sTempTrustedCertificates.get(serverUUID);
-            return certs != null && certs.contains(certificate);
+            if (certs == null) return false;
+            for (X509Certificate cert : certs) {
+                if (isSameCertificate(cert, certificate)) {
+                    return true;
+                }
+            }
+            return false;
         }
     }
 

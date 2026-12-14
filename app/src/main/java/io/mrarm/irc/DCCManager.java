@@ -13,6 +13,7 @@ import android.os.Build;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.ParcelFileDescriptor;
 import android.os.storage.StorageManager;
 import android.os.storage.StorageVolume;
 import androidx.annotation.NonNull;
@@ -711,12 +712,12 @@ public class DCCManager implements DCCServerManager.UploadListener, DCCClient.Cl
             }
 
             if (downloadUri != null) {
-                OutputStream stream = mContext.getContentResolver().openOutputStream(downloadUri);
-                if (!(stream instanceof FileOutputStream)) {
-                    if (stream != null) stream.close();
-                    throw new IOException("stream is not a file");
+                ParcelFileDescriptor pfd = mContext.getContentResolver().openFileDescriptor(downloadUri, "rw");
+                if (pfd == null) {
+                    throw new IOException("Could not open file descriptor for URI: " + downloadUri);
                 }
-                file = ((FileOutputStream) stream).getChannel();
+                FileOutputStream output = new FileOutputStream(pfd.getFileDescriptor());
+                file = output.getChannel();
                 synchronized (this) {
                     mDownloadedTo = downloadUri;
                 }

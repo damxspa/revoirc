@@ -98,7 +98,7 @@ public class IRCService extends Service implements ServerConnectionManager.Conne
     }
 
     public static int getPendingIntentFlagsMutable() {
-        return getPendingIntentFlags(false);
+        return getPendingIntentFlags(true);
     }
 
     public static void createNotificationChannel(Context ctx) {

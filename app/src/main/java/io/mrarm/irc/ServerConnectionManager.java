@@ -218,10 +218,12 @@ public class ServerConnectionManager implements AutoCloseable {
             if (saveAutoconnect)
                 saveAutoconnectListAsync();
         }
+        List<ConnectionsListener> listeners;
         synchronized (mListeners) {
-            for (ConnectionsListener listener : mListeners)
-                listener.onConnectionAdded(connection);
+            listeners = new ArrayList<>(mListeners);
         }
+        for (ConnectionsListener listener : listeners)
+            listener.onConnectionAdded(connection);
         IRCService.start(mContext);
     }
 
@@ -351,10 +353,12 @@ public class ServerConnectionManager implements AutoCloseable {
             else if (!mDestroying)
                 IRCService.start(mContext); // update connection count
         }
+        List<ConnectionsListener> listeners;
         synchronized (mListeners) {
-            for (ConnectionsListener listener : mListeners)
-                listener.onConnectionRemoved(connection);
+            listeners = new ArrayList<>(mListeners);
         }
+        for (ConnectionsListener listener : listeners)
+            listener.onConnectionRemoved(connection);
     }
 
     private void scheduleCleanupCheck() {
@@ -480,21 +484,25 @@ public class ServerConnectionManager implements AutoCloseable {
     void notifyConnectionInfoChanged(ServerConnectionInfo connection) {
         if (!hasConnection(connection.getUUID()))
             return;
+        List<ServerConnectionInfo.InfoChangeListener> listeners;
         synchronized (mInfoListeners) {
-            for (ServerConnectionInfo.InfoChangeListener listener : mInfoListeners)
-                listener.onConnectionInfoChanged(connection);
-            if (!mDestroying)
-                IRCService.start(mContext);
+            listeners = new ArrayList<>(mInfoListeners);
         }
+        for (ServerConnectionInfo.InfoChangeListener listener : listeners)
+            listener.onConnectionInfoChanged(connection);
+        if (!mDestroying)
+            IRCService.start(mContext);
     }
 
     void notifyChannelListChanged(ServerConnectionInfo connection, List<String> newChannels) {
         if (!hasConnection(connection.getUUID()))
             return;
+        List<ServerConnectionInfo.ChannelListChangeListener> listeners;
         synchronized (mChannelsListeners) {
-            for (ServerConnectionInfo.ChannelListChangeListener listener : mChannelsListeners)
-                listener.onChannelListChanged(connection, newChannels);
+            listeners = new ArrayList<>(mChannelsListeners);
         }
+        for (ServerConnectionInfo.ChannelListChangeListener listener : listeners)
+            listener.onChannelListChanged(connection, newChannels);
     }
 
     void notifyConnectionFullyDisconnected(ServerConnectionInfo connection) {

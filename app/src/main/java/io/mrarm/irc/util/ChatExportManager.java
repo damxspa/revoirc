@@ -50,6 +50,22 @@ public class ChatExportManager {
     private static final SimpleDateFormat FILE_DATE_FORMAT = new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.US);
     private static final SimpleDateFormat TITLE_DATE_FORMAT = new SimpleDateFormat("EEE dd MMM yyyy HH:mm:ss", Locale.US);
 
+    private static synchronized String formatDate(Date date) {
+        return DATE_FORMAT.format(date);
+    }
+
+    private static synchronized String formatTime(Date date) {
+        return TIME_FORMAT.format(date);
+    }
+
+    private static synchronized String formatFileDate(Date date) {
+        return FILE_DATE_FORMAT.format(date);
+    }
+
+    private static synchronized String formatTitleDate(Date date) {
+        return TITLE_DATE_FORMAT.format(date);
+    }
+
     private static final String[] NICK_COLORS = {
             "#A82F2F", "#2E7D32", "#1565C0", "#6A1B9A", "#EF6C00",
             "#00838F", "#AD1457", "#558B2F", "#283593", "#D84315",
@@ -110,7 +126,7 @@ public class ChatExportManager {
             try {
                 File exportsRoot = new File(context.getCacheDir(), "exports");
                 if (!exportsRoot.exists()) exportsRoot.mkdirs();
-                File exportDir = new File(exportsRoot, "chat_export_" + FILE_DATE_FORMAT.format(new Date()));
+                File exportDir = new File(exportsRoot, "chat_export_" + formatFileDate(new Date()));
                 if (exportDir.exists()) {
                     deleteRecursive(exportDir);
                 }
@@ -183,12 +199,12 @@ public class ChatExportManager {
                     throw new Exception("No logs found to export");
                 }
 
-                String zipFileName = "IRC_Logs_" + FILE_DATE_FORMAT.format(new Date()) + ".zip";
+                String zipFileName = "IRC_Logs_" + formatFileDate(new Date()) + ".zip";
                 if (channelsOnly) {
-                    zipFileName = "IRC_Channel_Logs_" + FILE_DATE_FORMAT.format(new Date()) + ".zip";
+                    zipFileName = "IRC_Channel_Logs_" + formatFileDate(new Date()) + ".zip";
                 }
                 if (serverUUID != null && !servers.isEmpty()) {
-                    zipFileName = "IRC_Logs_" + servers.get(0).name.replaceAll("[^a-zA-Z0-9.-]", "_") + "_" + FILE_DATE_FORMAT.format(new Date()) + ".zip";
+                    zipFileName = "IRC_Logs_" + servers.get(0).name.replaceAll("[^a-zA-Z0-9.-]", "_") + "_" + formatFileDate(new Date()) + ".zip";
                 }
                 File zipFile = new File(exportsRoot, zipFileName);
                 if (zipFile.exists() && !zipFile.delete()) {
@@ -267,7 +283,7 @@ public class ChatExportManager {
             if (format == ExportFormat.HTML) {
                 String displayChannel = (channel != null && !channel.isEmpty()) ? channel : "Server";
                 String convTitle = "Conversation with " + displayChannel + " at "
-                        + TITLE_DATE_FORMAT.format(new Date()) + " on " + serverName + " (IRC)";
+                        + formatTitleDate(new Date()) + " on " + serverName + " (IRC)";
                 writer.write("<!DOCTYPE HTML PUBLIC \"-//W3C//DTD HTML 4.01//EN\" \"http://www.w3.org/TR/html4/strict.dtd\">\n");
                 writer.write("<html><head><meta http-equiv=\"Content-Type\" content=\"text/html; charset=utf-8\">\n");
                 writer.write("<title>" + escapeHtml(convTitle) + "</title>\n");
@@ -276,8 +292,8 @@ public class ChatExportManager {
                 writer.write("<p>\n");
             }
             for (MessageInfo msg : allMessages) {
-                String time = DATE_FORMAT.format(msg.getDate());
-                String shortTime = TIME_FORMAT.format(msg.getDate());
+                String time = formatDate(msg.getDate());
+                String shortTime = formatTime(msg.getDate());
                 String nick = msg.getSender() != null ? msg.getSender().getNick() : "System";
                 String message = msg.getMessage();
 
@@ -450,7 +466,7 @@ public class ChatExportManager {
                     Log.w("ChatExportManager", "Failed to create exports root dir");
                 }
                 File outputFile = new File(exportsRoot,
-                        fileName + "_" + FILE_DATE_FORMAT.format(new Date()) + suffix);
+                        fileName + "_" + formatFileDate(new Date()) + suffix);
 
                 exportChannel(context, storageApi, channelName, outputFile, format, server.name);
 
