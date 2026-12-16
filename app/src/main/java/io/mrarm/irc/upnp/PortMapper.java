@@ -25,9 +25,8 @@ import io.mrarm.irc.upnp.rpc.UPnPRPCError;
 public class PortMapper {
 
     public static PortMappingResult mapPort(PortMappingRequest request) throws IOException {
-        SSDPDiscovery discovery = new SSDPDiscovery();
-        discovery.bind();
-        try {
+        try (SSDPDiscovery discovery = new SSDPDiscovery()) {
+            discovery.bind();
             discovery.setReceiveTimeout(1);
             discovery.sendSearch(UPnPTypes.UPNP_INTERNET_GATEWAY_DEVICE_V1, 1);
             SSDPDiscovery.Response response;
@@ -121,8 +120,6 @@ public class PortMapper {
                     attempt++;
                 } while (attempt < 3);
             }
-        } finally {
-            discovery.close();
         }
         throw new IOException("No supported gateway found");
     }

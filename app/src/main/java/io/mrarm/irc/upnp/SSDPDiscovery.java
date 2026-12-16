@@ -17,7 +17,7 @@ import java.util.Map;
 
 import io.mrarm.irc.BuildConfig;
 
-public class SSDPDiscovery {
+public class SSDPDiscovery implements AutoCloseable {
 
     private static final InetSocketAddress BROADCAST_ADDR = new InetSocketAddress(
             "239.255.255.250", 1900);
@@ -43,9 +43,12 @@ public class SSDPDiscovery {
         mDiscoverySocket = new DatagramSocket(0);
     }
 
+    @Override
     public void close() {
-        if (mDiscoverySocket != null)
+        if (mDiscoverySocket != null) {
             mDiscoverySocket.close();
+            mDiscoverySocket = null;
+        }
     }
 
     public void sendSearch(String deviceType, int waitSeconds) throws IOException {

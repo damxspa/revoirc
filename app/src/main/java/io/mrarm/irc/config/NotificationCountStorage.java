@@ -137,8 +137,7 @@ public class NotificationCountStorage implements AutoCloseable {
             }
         }
         
-        SettableFuture<Void> s = new SettableFuture<>();
-        mHandler.post(() -> {
+        Runnable closeRunnable = () -> {
             mHandler.removeCallbacks(mFlushQueuedChangesRunnable);
             flushQueuedChanges();
             synchronized (mDatabaseLock) {
@@ -154,21 +153,39 @@ public class NotificationCountStorage implements AutoCloseable {
                 mResetFirstMessageIdStatement = null;
                 mDatabaseLock.notifyAll();
             }
-            s.set(null);
-            if (android.os.Looper.myLooper() != mHandlerThread.getLooper()) {
-                mHandlerThread.quit();
+        };
+
+        if (mHandlerThread != null && mHandlerThread.getLooper() == android.os.Looper.myLooper()) {
+            closeRunnable.run();
+            mHandlerThread.quit();
+            return;
+        }
+
+        SettableFuture<Void> s = new SettableFuture<>();
+        mHandler.post(() -> {
+            try {
+                closeRunnable.run();
+            } finally {
+                s.set(null);
             }
         });
+
         if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
             try {
                 s.get(5, TimeUnit.SECONDS);
             } catch (InterruptedException | ExecutionException | TimeoutException e) {
                 Log.w("NotifCountStorage", "Timeout waiting for close", e);
             }
-            mHandlerThread.quit();
+            if (mHandlerThread != null) {
+                mHandlerThread.quit();
+            }
         } else {
             // When called from UI thread, quit handler thread asynchronously after flush
-            mHandler.post(() -> mHandlerThread.quit());
+            mHandler.post(() -> {
+                if (mHandlerThread != null) {
+                    mHandlerThread.quit();
+                }
+            });
         }
     }
 
@@ -186,6 +203,7 @@ public class NotificationCountStorage implements AutoCloseable {
      * @return true if database is ready, false if timeout or interrupted
      */
     private boolean waitForDatabase() {
+        if (mClosed) return false;
         // Fast path - check if already initialized
         if (mDatabase != null && mDatabase.isOpen()) {
             return true;

@@ -22,6 +22,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 import io.mrarm.irc.config.AppSettings;
 import io.mrarm.irc.config.ServerConfigData;
@@ -43,24 +44,23 @@ public class ChatLogStorageManager implements ServerConfigManager.ConnectionsLis
     private static final int GLOBAL_DELETION_CANDIDATES = 1024;
     private static final int CONNECTION_DELETION_CANDIDATES = 32;
 
-    private static final SimpleDateFormat sFileNameFormat = new SimpleDateFormat("'messages-'yyyy-MM-dd'.db'", Locale.US);
+    private static final ThreadLocal<SimpleDateFormat> sFileNameFormat = new ThreadLocal<SimpleDateFormat>() {
+        @Override
+        protected SimpleDateFormat initialValue() {
+            return new SimpleDateFormat("'messages-'yyyy-MM-dd'.db'", Locale.US);
+        }
+    };
 
     private static String formatFileName(Date date) {
-        synchronized (sFileNameFormat) {
-            return sFileNameFormat.format(date);
-        }
+        return sFileNameFormat.get().format(date);
     }
 
     private static String formatFileName(long time) {
-        synchronized (sFileNameFormat) {
-            return sFileNameFormat.format(time);
-        }
+        return sFileNameFormat.get().format(time);
     }
 
     private static Date parseFileName(String name) throws ParseException {
-        synchronized (sFileNameFormat) {
-            return sFileNameFormat.parse(name);
-        }
+        return sFileNameFormat.get().parse(name);
     }
 
     private static volatile ChatLogStorageManager sInstance;
@@ -329,7 +329,7 @@ public class ChatLogStorageManager implements ServerConfigManager.ConnectionsLis
         synchronized (mGlobalDeletionCandidates) {
             if (mGlobalDeletionCandidates.size() < GLOBAL_DELETION_CANDIDATES) {
                 mGlobalDeletionCandidates.add(candidate);
-            } else if (mGlobalDeletionCandidates.lower(candidate) != null) {
+            } else if (candidate.compareTo(mGlobalDeletionCandidates.last()) < 0) {
                 mGlobalDeletionCandidates.add(candidate);
                 mGlobalDeletionCandidates.remove(mGlobalDeletionCandidates.last());
             }
@@ -529,7 +529,7 @@ public class ChatLogStorageManager implements ServerConfigManager.ConnectionsLis
         private void addDeletionCandidate(DeletionCandidate candidate) {
             if (mDeletionCandidates.size() < CONNECTION_DELETION_CANDIDATES) {
                 mDeletionCandidates.add(candidate);
-            } else if (mDeletionCandidates.lower(candidate) != null) {
+            } else if (candidate.compareTo(mDeletionCandidates.last()) < 0) {
                 mDeletionCandidates.add(candidate);
                 mDeletionCandidates.remove(mDeletionCandidates.last());
             }
@@ -540,6 +540,9 @@ public class ChatLogStorageManager implements ServerConfigManager.ConnectionsLis
 
     private static class DeletionCandidate implements Comparable<DeletionCandidate> {
 
+        private static final AtomicLong sIdGenerator = new AtomicLong(0);
+
+        private final long id = sIdGenerator.getAndIncrement();
         private ServerManager server;
         private long size;
         private long dateMs;
@@ -563,7 +566,7 @@ public class ChatLogStorageManager implements ServerConfigManager.ConnectionsLis
                 if (res != 0)
                     return res;
             }
-            return Integer.compare(System.identityHashCode(this), System.identityHashCode(o));
+            return Long.compare(this.id, o.id);
         }
 
     }
