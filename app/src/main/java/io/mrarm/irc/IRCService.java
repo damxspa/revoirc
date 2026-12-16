@@ -155,9 +155,10 @@ public class IRCService extends Service implements ServerConnectionManager.Conne
 
         ChatLogStorageManager.getInstance(getApplicationContext());
 
-        for (ServerConnectionInfo connection : ServerConnectionManager.getInstance(this).getConnections())
+        ServerConnectionManager connectionManager = ServerConnectionManager.getInstance(this);
+        connectionManager.addListener(this);
+        for (ServerConnectionInfo connection : connectionManager.getConnections())
             onConnectionAdded(connection);
-        ServerConnectionManager.getInstance(this).addListener(this);
 
         registerNetworkCallback();
 

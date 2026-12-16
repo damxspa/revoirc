@@ -6,6 +6,7 @@ import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.NetworkInfo;
 import android.os.Build;
+import android.os.Looper;
 import android.util.Log;
 import android.widget.Toast;
 
@@ -144,29 +145,48 @@ public class ServerConnectionManager implements AutoCloseable {
         mContext = context;
 
         mConnectedServersFile = new File(context.getFilesDir(), CONNECTED_SERVERS_FILE_PATH);
-        ConnectedServersList servers = null;
-        try {
-            servers = SettingsHelper.getGson().fromJson(new BufferedReader(new FileReader(mConnectedServersFile)), ConnectedServersList.class);
-        } catch (Exception e) {
-            Log.e(TAG, "Failed to load connected servers list", e);
-        }
 
-        if (servers != null) {
-            ServerConfigManager configManager = ServerConfigManager.getInstance(context);
-            for (ConnectedServerInfo server : servers.servers) {
-                ServerConfigData configData = configManager.findServer(server.uuid);
-                if (configData != null) {
-                    try {
-                        createConnection(configData, server.channels, false);
-                    } catch (NickNotSetException e) {
-                        Log.w(TAG, "Nick not set for autoconnect server: " + server.uuid);
-                    }
-                }
-            }
-        }
         // Register for shutdown on app exit
         if (context instanceof IRCApplication) {
             ((IRCApplication) context).registerCloseable(this);
+        }
+
+        // Load and connect servers asynchronously in a background thread with a Looper:
+        // SQLiteMessageStorageApi and other storage components create Handlers bound to
+        // the calling thread's Looper, so this thread must not be a plain worker thread.
+        Thread autoconnectThread = new Thread(this::loadAndConnectAutoconnectServers, "IRC-Autoconnect");
+        autoconnectThread.start();
+    }
+
+    private void loadAndConnectAutoconnectServers() {
+        Looper.prepare();
+        try {
+            ConnectedServersList servers = null;
+            try {
+                servers = SettingsHelper.getGson().fromJson(new BufferedReader(new FileReader(mConnectedServersFile)), ConnectedServersList.class);
+            } catch (Exception e) {
+                Log.e(TAG, "Failed to load connected servers list", e);
+            }
+
+            if (servers != null) {
+                ServerConfigManager configManager = ServerConfigManager.getInstance(mContext);
+                for (ConnectedServerInfo server : servers.servers) {
+                    ServerConfigData configData = configManager.findServer(server.uuid);
+                    if (configData != null) {
+                        try {
+                            createConnection(configData, server.channels, false);
+                        } catch (NickNotSetException e) {
+                            Log.w(TAG, "Nick not set for autoconnect server: " + server.uuid);
+                        }
+                    }
+                }
+            }
+        } catch (Exception e) {
+            Log.e(TAG, "Error during autoconnect initialization", e);
+        } finally {
+            Looper looper = Looper.myLooper();
+            if (looper != null)
+                looper.quitSafely();
         }
     }
 
