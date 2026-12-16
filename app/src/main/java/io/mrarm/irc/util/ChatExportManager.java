@@ -403,17 +403,17 @@ public class ChatExportManager {
     private static String getNickColor(String nick) {
         if (nick == null)
             return "#000000";
-        int idx = Math.abs(nick.hashCode()) % NICK_COLORS.length;
+        int idx = (nick.hashCode() & 0x7FFFFFFF) % NICK_COLORS.length;
         return NICK_COLORS[idx];
     }
 
     private static String escapeHtml(String str) {
         if (str == null) return "";
-        return str.replace("&", "&")
-                .replace("<", "<")
-                .replace(">", ">")
-                .replace("\"", "\"")
-                .replace("'", "'");
+        return str.replace("&", "&amp;")
+                .replace("<", "&lt;")
+                .replace(">", "&gt;")
+                .replace("\"", "&quot;")
+                .replace("'", "&#39;");
     }
 
     private static void zipDirectory(File inputDir, File outputZip) throws ZipException {

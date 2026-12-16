@@ -259,10 +259,11 @@ public class DCCHistory {
             this.serverName = download.getServerName();
             this.serverUUID = download.getServerUUID();
             this.userNick = download.getSender().getNick();
-            if (download.getClient() != null) {
+            if (download.getClient() != null && download.getClient().getRemoteAddress() instanceof InetSocketAddress) {
                 InetSocketAddress addr = (InetSocketAddress) download.getClient()
                         .getRemoteAddress();
-                this.remoteAddress = addr.getAddress().getHostAddress() + ":" + addr.getPort();
+                if (addr.getAddress() != null)
+                    this.remoteAddress = addr.getAddress().getHostAddress() + ":" + addr.getPort();
             }
 
             this.fileName = download.getUnescapedFileName();
@@ -279,8 +280,11 @@ public class DCCHistory {
             this.serverName = server.getServerName();
             this.serverUUID = server.getServerUUID();
             this.userNick = upload.getUser();
-            InetSocketAddress addr = (InetSocketAddress) session.getRemoteAddress();
-            this.remoteAddress = addr.getAddress().getHostAddress() + ":" + addr.getPort();
+            if (session.getRemoteAddress() instanceof InetSocketAddress) {
+                InetSocketAddress addr = (InetSocketAddress) session.getRemoteAddress();
+                if (addr.getAddress() != null)
+                    this.remoteAddress = addr.getAddress().getHostAddress() + ":" + addr.getPort();
+            }
             this.fileName = upload.getFileName();
             this.fileSize = session.getAcknowledgedSize();
         }

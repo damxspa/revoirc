@@ -934,22 +934,10 @@ public class BackupManager {
                 }
             }
             
-            // 10. Clean up chat logs for servers not in backup
-            // (Servers that existed before but aren't in the backup)
+            // 10. Preserve chat logs for servers not in backup
             for (ServerConfigData server : currentServers) {
                 if (!restoredServerUuids.contains(server.uuid)) {
-                    File logDir = configManager.getServerChatLogDir(server.uuid);
-                    if (logDir.exists()) {
-                        File[] files = logDir.listFiles();
-                        if (files != null) {
-                            for (File f : files) {
-                                if (!f.delete())
-                                    Log.w("BackupManager", "Failed to delete log file: " + f.getName());
-                            }
-                        }
-                        if (!logDir.delete())
-                            Log.w("BackupManager", "Failed to delete log dir: " + logDir.getName());
-                    }
+                    Log.i("BackupManager", "Preserving chat logs for server not in backup: " + server.uuid);
                 }
             }
             

@@ -662,7 +662,7 @@ public class ChatMessagesFragment extends Fragment implements StatusMessageListe
             if (getUserVisibleHint() && (activity == null || !activity.isAppExiting()))
                 mConnection.getNotificationManager().getChannelManager(mChannelName, true).setOpened(getContext(), false);
             if (getUserVisibleHint() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M)
-                IRCChooserTargetService.setChannel(mConnection.getUUID(), mChannelName);
+                IRCChooserTargetService.unsetChannel(mConnection.getUUID(), mChannelName);
             mConnection.getNotificationManager().removeUnreadMessageCountCallback(this);
         }
         mUnreadCtr.setVisibility(View.GONE);

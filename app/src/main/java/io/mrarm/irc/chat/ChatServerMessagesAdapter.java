@@ -52,7 +52,9 @@ public class ChatServerMessagesAdapter extends RecyclerView.Adapter<ChatServerMe
     }
 
     public void removeItem(Item item) {
-        removeItem(mItems.indexOf(item));
+        int index = mItems.indexOf(item);
+        if (index >= 0)
+            removeItem(index);
     }
 
     public void clear() {

@@ -122,6 +122,8 @@ public class DCCFileProvider extends ContentProvider {
     @Override
     public ParcelFileDescriptor openFile(@NonNull Uri uri, @NonNull String mode, @Nullable CancellationSignal signal) throws FileNotFoundException {
         final DCCHistory.Entry entry = findEntryForUri(uri);
+        if (entry.fileUri == null)
+            throw new FileNotFoundException("File URI not found");
         Uri fileUri = Uri.parse(entry.fileUri);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             return getContext().getContentResolver().openFile(fileUri, mode, signal);
@@ -134,6 +136,8 @@ public class DCCFileProvider extends ContentProvider {
     @Override
     public ParcelFileDescriptor openFile(@NonNull Uri uri, @NonNull String mode) throws FileNotFoundException {
         final DCCHistory.Entry entry = findEntryForUri(uri);
+        if (entry.fileUri == null)
+            throw new FileNotFoundException("File URI not found");
         Uri fileUri = Uri.parse(entry.fileUri);
         return getContext().getContentResolver().openFileDescriptor(fileUri, mode);
     }

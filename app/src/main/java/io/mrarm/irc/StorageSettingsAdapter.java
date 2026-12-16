@@ -801,14 +801,6 @@ public class StorageSettingsAdapter extends RecyclerView.Adapter<RecyclerView.Vi
             NotificationCountStorage.getInstance(ctx).open();
         });
         executor.shutdown();
-        try {
-            if (!executor.awaitTermination(30, java.util.concurrent.TimeUnit.SECONDS)) {
-                executor.shutdownNow();
-            }
-        } catch (InterruptedException e) {
-            executor.shutdownNow();
-            Thread.currentThread().interrupt();
-        }
     }
 
     private static String formatFileSize(long size) {

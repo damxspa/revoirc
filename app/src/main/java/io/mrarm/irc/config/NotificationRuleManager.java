@@ -77,25 +77,31 @@ public class NotificationRuleManager {
             return;
         }
         sZNCPlaybackRule.settings.enabled = settings.zncPlaybackRuleEnabled;
-        sNickMentionRule.settings = settings.nickMentionRuleSettings;
-        sDirectMessageRule.settings = settings.directMessageRuleSettings;
-        sDirectNoticeRule.settings = settings.directNoticeRuleSettings;
-        sChannelNoticeRule.settings = settings.channelNoticeRuleSettings;
+        if (settings.nickMentionRuleSettings != null)
+            sNickMentionRule.settings = settings.nickMentionRuleSettings;
+        if (settings.directMessageRuleSettings != null)
+            sDirectMessageRule.settings = settings.directMessageRuleSettings;
+        if (settings.directNoticeRuleSettings != null)
+            sDirectNoticeRule.settings = settings.directNoticeRuleSettings;
+        if (settings.channelNoticeRuleSettings != null)
+            sChannelNoticeRule.settings = settings.channelNoticeRuleSettings;
         if (settings.version == 0) {
-            // set the mentionFormatting to false for the direct message rules
-            sDirectMessageRule.settings.mentionFormatting = false;
-            sDirectNoticeRule.settings.mentionFormatting = false;
+            if (sDirectMessageRule.settings != null)
+                sDirectMessageRule.settings.mentionFormatting = false;
+            if (sDirectNoticeRule.settings != null)
+                sDirectNoticeRule.settings.mentionFormatting = false;
         }
-        sUserRules = settings.userRules;
+        if (settings.userRules != null)
+            sUserRules = settings.userRules;
     }
 
     public static boolean loadUserRuleSettings(Context context) {
         if (sUserRulesLoaded)
             return true;
-        sUserRulesLoaded = true;
         try (BufferedReader reader = new BufferedReader(new FileReader(
                 new File(context.getFilesDir(), RULES_PATH)))) {
             loadUserRuleSettings(reader);
+            sUserRulesLoaded = true;
             return true;
         } catch (Exception ignored) {
         }

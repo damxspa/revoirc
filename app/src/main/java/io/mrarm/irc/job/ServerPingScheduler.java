@@ -108,8 +108,9 @@ public class ServerPingScheduler {
     private void stopUsingJobService() {
         JobScheduler scheduler = (JobScheduler)
                 context.getSystemService(Context.JOB_SCHEDULER_SERVICE);
-        assert scheduler != null;
-        scheduler.cancel(JOB_ID);
+        if (scheduler != null) {
+            scheduler.cancel(JOB_ID);
+        }
     }
 
 }

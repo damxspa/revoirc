@@ -14,7 +14,13 @@ public class SettableFuture<V> implements Future<V> {
 
     @Override
     public boolean cancel(boolean mayInterruptIfRunning) {
-        throw new UnsupportedOperationException();
+        synchronized (this) {
+            if (mValueSet)
+                return false;
+            mValueSet = true;
+            notifyAll();
+            return true;
+        }
     }
 
     @Override
@@ -43,8 +49,13 @@ public class SettableFuture<V> implements Future<V> {
     public V get(long timeout, @NonNull TimeUnit unit) throws InterruptedException,
             ExecutionException, TimeoutException {
         synchronized (this) {
+            long remainingMs = unit.toMillis(timeout);
+            long deadline = System.currentTimeMillis() + remainingMs;
             while (!mValueSet) {
-                wait(unit.toMillis(timeout), (int) (unit.toNanos(timeout) % 1000000L));
+                if (remainingMs <= 0)
+                    throw new TimeoutException();
+                wait(remainingMs);
+                remainingMs = deadline - System.currentTimeMillis();
             }
             return mValue;
         }

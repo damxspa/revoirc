@@ -632,20 +632,22 @@ public class ChatMessagesAdapter extends RecyclerView.Adapter<RecyclerView.ViewH
     }
 
 
-    private static final Calendar sDayIntCalendar = Calendar.getInstance();
-    private static final int sDaysInYear = sDayIntCalendar.getMaximum(Calendar.DAY_OF_YEAR);
+    private static final ThreadLocal<Calendar> sDayIntCalendar = ThreadLocal.withInitial(Calendar::getInstance);
+    private static final int sDaysInYear = Calendar.getInstance().getMaximum(Calendar.DAY_OF_YEAR);
 
     private static int getDayInt(Date date) {
-        sDayIntCalendar.setTime(date);
-        return sDayIntCalendar.get(Calendar.YEAR) * (sDaysInYear + 1) +
-                sDayIntCalendar.get(Calendar.DAY_OF_YEAR);
+        Calendar cal = sDayIntCalendar.get();
+        cal.setTime(date);
+        return cal.get(Calendar.YEAR) * (sDaysInYear + 1) +
+                cal.get(Calendar.DAY_OF_YEAR);
     }
 
     private static long getDateIntMs(int date) {
-        sDayIntCalendar.setTimeInMillis(0);
-        sDayIntCalendar.set(Calendar.YEAR, date / (sDaysInYear + 1));
-        sDayIntCalendar.set(Calendar.DAY_OF_YEAR, date % (sDaysInYear + 1));
-        return sDayIntCalendar.getTimeInMillis();
+        Calendar cal = sDayIntCalendar.get();
+        cal.setTimeInMillis(0);
+        cal.set(Calendar.YEAR, date / (sDaysInYear + 1));
+        cal.set(Calendar.DAY_OF_YEAR, date % (sDaysInYear + 1));
+        return cal.getTimeInMillis();
     }
 
 }

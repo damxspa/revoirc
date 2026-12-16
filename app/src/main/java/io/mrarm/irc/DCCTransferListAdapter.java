@@ -368,9 +368,9 @@ public class DCCTransferListAdapter extends RecyclerView.Adapter implements
                 } else if (mDownload.getClient() != null) {
                     mProgressBar.setIndeterminate(false);
                     mProgressBar.setMax(100000);
-                    mProgressBar.setProgress((int)
-                            (mDownload.getClient().getDownloadedSize() * 100000L /
-                                    mDownload.getClient().getExpectedSize()));
+                    long expected = mDownload.getClient().getExpectedSize();
+                    int prog = expected > 0 ? (int) (mDownload.getClient().getDownloadedSize() * 100000L / expected) : 0;
+                    mProgressBar.setProgress(prog);
 
                     InetSocketAddress addr = (InetSocketAddress) mDownload.getClient()
                             .getRemoteAddress();
@@ -386,8 +386,9 @@ public class DCCTransferListAdapter extends RecyclerView.Adapter implements
             if (mSession != null) {
                 mProgressBar.setIndeterminate(false);
                 mProgressBar.setMax(100000);
-                mProgressBar.setProgress((int)
-                        (mSession.getAcknowledgedSize() * 100000L / mSession.getTotalSize()));
+                long total = mSession.getTotalSize();
+                int prog = total > 0 ? (int) (mSession.getAcknowledgedSize() * 100000L / total) : 0;
+                mProgressBar.setProgress(prog);
             }
         }
 

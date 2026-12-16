@@ -54,7 +54,8 @@ public class ServerConfigData {
 
     public void migrateLegacyProperties() {
         if (authMode != null && authMode.equals(AUTH_LEGACY_PASSWORD)) {
-            pass = authPass;
+            if (authPass != null)
+                pass = authPass;
             authPass = null;
             authMode = null;
         }

@@ -41,17 +41,21 @@ public class SimpleTextVariableList {
         int startI = 0, endI = arr.size() - 1;
         if (params != null && params.length() > 0) {
             iof = params.indexOf(':');
-            startI = iof == 0 ? 0 : Integer.parseInt(iof == -1 ? params : params.substring(0, iof));
-            endI = iof == -1 ? startI : (iof == params.length() -1 ? endI : Integer.parseInt(params.substring(iof + 1)));
+            try {
+                startI = iof == 0 ? 0 : Integer.parseInt(iof == -1 ? params : params.substring(0, iof));
+                endI = iof == -1 ? startI : (iof == params.length() -1 ? endI : Integer.parseInt(params.substring(iof + 1)));
+            } catch (NumberFormatException ignored) {}
             if (startI < 0)
-                startI = Math.max(arr.size() - startI, 0);
+                startI = Math.max(arr.size() + startI, 0);
             if (endI < 0)
-                endI = Math.max(arr.size() - endI, 0);
+                endI = Math.max(arr.size() + endI, 0);
+            startI = Math.max(0, Math.min(startI, arr.size() - 1));
+            endI = Math.max(0, Math.min(endI, arr.size() - 1));
         }
         StringBuilder ret = new StringBuilder();
-        for (int i = startI; i <= endI; i++) {
+        for (int i = startI; i <= endI && i < arr.size(); i++) {
             if (i != startI)
-                ret.append(joinStr);
+                ret.append(joinStr != null ? joinStr : " ");
             ret.append(arr.get(i));
         }
         return ret.toString();

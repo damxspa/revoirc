@@ -44,10 +44,17 @@ public class ChannelNotificationManager implements NotificationCountStorage.OnCh
 
     private static int mNextChatNotificationId = CHAT_NOTIFICATION_ID_START;
 
+    private static synchronized int getNextNotificationId() {
+        int id = mNextChatNotificationId++;
+        if (mNextChatNotificationId >= CHAT_NOTIFICATION_ID_START + 500000)
+            mNextChatNotificationId = CHAT_NOTIFICATION_ID_START;
+        return id;
+    }
+
     private final ServerConnectionInfo mConnection;
     private final NotificationCountStorage mStorage;
     private final String mChannel;
-    private final int mNotificationId = mNextChatNotificationId++;
+    private final int mNotificationId = getNextNotificationId();
     private boolean mShowingNotification = false;
     private static final Object mShowingNotificationLock = new Object();
     private final List<NotificationMessage> mMessages = new CopyOnWriteArrayList<>();
@@ -440,7 +447,12 @@ public class ChannelNotificationManager implements NotificationCountStorage.OnCh
             String serverUuidStr = intent.getStringExtra(ARG_SERVER_UUID);
             if (serverUuidStr == null)
                 return;
-            UUID uuid = UUID.fromString(serverUuidStr);
+            UUID uuid;
+            try {
+                uuid = UUID.fromString(serverUuidStr);
+            } catch (IllegalArgumentException e) {
+                return;
+            }
             ServerConnectionInfo conn = ServerConnectionManager.getInstance(context).getConnection(uuid);
             if (conn == null)
                 return;

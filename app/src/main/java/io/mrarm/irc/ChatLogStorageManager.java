@@ -285,6 +285,14 @@ public class ChatLogStorageManager implements ServerConfigManager.ConnectionsLis
                 // Get the oldest candidate (first in sorted order)
                 DeletionCandidate candidate = mGlobalDeletionCandidates.first();
                 File file = new File(candidate.server.mLogsDir, formatFileName(candidate.dateMs));
+                
+                // Skip deleting the active log file
+                if (candidate.server.mCurrentLogFile != null && file.getAbsolutePath().equals(candidate.server.mCurrentLogFile.getAbsolutePath())) {
+                    mGlobalDeletionCandidates.remove(candidate);
+                    candidate.server.mDeletionCandidates.remove(candidate);
+                    continue;
+                }
+                
                 long actualFileSize = getFileSize(file);
                 
                 // Delete the file
@@ -315,13 +323,13 @@ public class ChatLogStorageManager implements ServerConfigManager.ConnectionsLis
         if (mGlobalMessageCounter.incrementAndGet() >= MIN_GLOBAL_MESSAGES_UPDATE) {
             requestUpdate(null);
             for (ServerConnectionInfo info : mConnectionManager.getConnections())
-                info.mChatLogStorageUpdateCounter = 0;
+                info.mChatLogStorageUpdateCounter.set(0);
             mGlobalMessageCounter.set(0);
             return;
         }
-        if (++connection.mChatLogStorageUpdateCounter >= MIN_SERVER_MESSAGES_UPDATE) {
+        if (connection.mChatLogStorageUpdateCounter.incrementAndGet() >= MIN_SERVER_MESSAGES_UPDATE) {
             requestUpdate(connection.getUUID());
-            connection.mChatLogStorageUpdateCounter = 0;
+            connection.mChatLogStorageUpdateCounter.set(0);
         }
     }
 
@@ -502,6 +510,14 @@ public class ChatLogStorageManager implements ServerConfigManager.ConnectionsLis
                     // Get the oldest candidate (first in sorted order)
                     DeletionCandidate candidate = mDeletionCandidates.first();
                     File file = new File(candidate.server.mLogsDir, formatFileName(candidate.dateMs));
+
+                    // Skip deleting the active log file
+                    if (candidate.server.mCurrentLogFile != null && file.getAbsolutePath().equals(candidate.server.mCurrentLogFile.getAbsolutePath())) {
+                        mDeletionCandidates.remove(candidate);
+                        mGlobalDeletionCandidates.remove(candidate);
+                        continue;
+                    }
+
                     long actualFileSize = getFileSize(file);
                     
                     // Delete the file

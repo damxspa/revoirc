@@ -416,9 +416,12 @@ public class ServerConfigManager {
     }
 
     public void deleteAllServers(boolean deleteLogs) {
+        List<ServerConfigData> serversToDelete;
         synchronized (this) {
-            while (!mServers.isEmpty())
-                deleteServer(mServers.get(mServers.size() - 1), deleteLogs);
+            serversToDelete = new ArrayList<>(mServers);
+        }
+        for (ServerConfigData data : serversToDelete) {
+            deleteServer(data, deleteLogs);
         }
     }
 

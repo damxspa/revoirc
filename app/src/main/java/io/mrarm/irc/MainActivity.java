@@ -298,8 +298,15 @@ public class MainActivity extends ThemedActivity implements IRCApplication.ExitC
             if (bundle == null)
                 bundle = new Bundle();
             bundle.putString(ChatFragment.ARG_SEND_MESSAGE_TEXT, text);
-            if (!fragment.isAdded())
+            try {
                 fragment.setArguments(bundle);
+            } catch (IllegalStateException e) {
+                fragment.getViewLifecycleOwnerLiveData().observe(this, owner -> {
+                    if (fragment.getSendMessageHelper() != null) {
+                        fragment.getSendMessageHelper().setMessageText(text);
+                    }
+                });
+            }
         }
     }
 

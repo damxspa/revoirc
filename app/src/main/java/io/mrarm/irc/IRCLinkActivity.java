@@ -139,9 +139,9 @@ public class IRCLinkActivity extends ThemedActivity {
         }
     }
 
-    public void openServer(ServerConfigData server) {
+    public synchronized void openServer(ServerConfigData server) {
         if (mSelectedConnection != null)
-            throw new RuntimeException();
+            return;
 
         ArrayList<String> channels = new ArrayList<>();
         channels.add(mChannelName);

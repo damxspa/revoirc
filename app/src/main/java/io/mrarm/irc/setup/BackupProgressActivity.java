@@ -47,6 +47,8 @@ public class BackupProgressActivity extends SetupProgressActivity {
                                 if (mRestoreMode) {
                                     ParcelFileDescriptor desc = getContentResolver().openFileDescriptor(uri, "r");
                                     mBackupFile = new File(getCacheDir(), "temp-backup.zip");
+                                    if (mBackupFile.exists() && !mBackupFile.delete())
+                                        android.util.Log.w("BackupProgressActivity", "Failed to delete old temp-backup.zip");
                                     mBackupFile.deleteOnExit();
                                     FileInputStream fis = new FileInputStream(desc.getFileDescriptor());
                                     FileOutputStream fos = new FileOutputStream(mBackupFile);
@@ -96,6 +98,7 @@ public class BackupProgressActivity extends SetupProgressActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        releaseExitLock();
         mExecutor.shutdown();
     }
 

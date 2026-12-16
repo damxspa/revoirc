@@ -26,9 +26,17 @@ public class ServerPingTask {
         final PowerManager.WakeLock finalWakeLock = wakeLock;
         final AtomicBoolean doneCalled = new AtomicBoolean(false);
 
+        android.os.Handler timeoutHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+        Runnable timeoutRunnable = () -> {
+            Log.w("ServerPingTask", "Ping task timeout reached");
+            if (!doneCalled.get())
+                cb.onDone();
+        };
+
         // Centralized release logic: ensures the wakelock is always released and the
         // callback is invoked exactly once, even if exceptions occur during server iteration.
         DoneCallback wrappedCb = () -> {
+            timeoutHandler.removeCallbacks(timeoutRunnable);
             if (!doneCalled.compareAndSet(false, true))
                 return; // already done
             if (finalWakeLock != null && finalWakeLock.isHeld()) {

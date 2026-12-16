@@ -39,7 +39,7 @@ public class DCCNotificationManager implements DCCServerManager.UploadListener,
     private final Map<DCCServer.UploadSession, Integer> mSessionNotificationIds = new ConcurrentHashMap<>();
     private final Map<DCCManager.DownloadInfo, Integer> mDownloadNotificationIds = new ConcurrentHashMap<>();
     private final Map<Integer, Object> mDisplayedNotificationIds = new ConcurrentHashMap<>();
-    private boolean mNotificationUpdateQueued = false;
+    private volatile boolean mNotificationUpdateQueued = false;
     private final Runnable mNotificationUpdateRunnable = this::updateNotifications;
     private PendingIntent mOpenTransfersIntent;
 
@@ -76,7 +76,9 @@ public class DCCNotificationManager implements DCCServerManager.UploadListener,
     public synchronized void onSessionCreated(DCCServer dccServer,
                                               DCCServer.UploadSession uploadSession) {
         mSessionNotificationIds.put(uploadSession, mNextNotificationId++);
-        mUploadSessions.get(dccServer).add(uploadSession);
+        List<DCCServer.UploadSession> list = mUploadSessions.get(dccServer);
+        if (list != null)
+            list.add(uploadSession);
         mHandler.post(() -> {
             Integer nid = mUploadNotificationIds.get(uploadSession.getServer());
             if (nid != null)
@@ -264,11 +266,12 @@ public class DCCNotificationManager implements DCCServerManager.UploadListener,
             return;
         createNotificationChannel();
         int unit = FormatUtils.getByteFormatUnit(uploadSession.getTotalSize());
+        long uploadTotal = uploadSession.getTotalSize();
+        int uploadProgress = uploadTotal > 0 ? (int) (uploadSession.getAcknowledgedSize() * 100000L / uploadTotal) : 0;
         NotificationCompat.Builder builder = new NotificationCompat.Builder(mContext,
                 NOTIFICATION_CHANNEL)
                 .setContentTitle(entry.getFileName())
-                .setProgress(100000, (int) (uploadSession.getAcknowledgedSize() * 100000L /
-                        uploadSession.getTotalSize()), false)
+                .setProgress(100000, uploadProgress, false)
                 .setContentText(
                         FormatUtils.formatByteSize(uploadSession.getAcknowledgedSize(), unit) +
 
@@ -318,9 +321,10 @@ public class DCCNotificationManager implements DCCServerManager.UploadListener,
         } else if (download.getClient() != null) {
             DCCClient client = download.getClient();
             int unit = FormatUtils.getByteFormatUnit(client.getExpectedSize());
+            long expected = client.getExpectedSize();
+            int downloadProgress = expected > 0 ? (int) (client.getDownloadedSize() * 100000L / expected) : 0;
             builder
-                    .setProgress(100000, (int) (client.getDownloadedSize() * 100000L /
-                            client.getExpectedSize()), false)
+                    .setProgress(100000, downloadProgress, false)
                     .setContentText(FormatUtils.formatByteSize(client.getDownloadedSize(), unit) +
                             "/" + FormatUtils.formatByteSize(client.getExpectedSize(), unit))
                     .addAction(createCancelAction(id));

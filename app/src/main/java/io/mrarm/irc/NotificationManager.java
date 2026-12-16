@@ -182,7 +182,7 @@ public class NotificationManager {
         if (mLastSummaryChannel == null)
             return;
         NotificationCompat.Builder notification = new NotificationCompat.Builder(context,
-                mLastSummaryChannel);
+                IRCService.IDLE_NOTIFICATION_CHANNEL);
         PendingIntent dismissIntent = PendingIntent.getBroadcast(context,
                 ChannelNotificationManager.CHAT_DISMISS_INTENT_ID_START + CHAT_SUMMARY_NOTIFICATION_ID,
                 ChannelNotificationManager.NotificationActionReceiver.getDismissIntentForSummary(context),

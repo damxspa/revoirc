@@ -180,31 +180,39 @@ public class CommandAliasManager {
         CommandAlias alias = findCommandAlias(connectionData, args);
         if (alias == null)
             return null;
-        SimpleTextVariableList varsCopy = null;
+        SimpleTextVariableList varsCopy = new SimpleTextVariableList(vars);
         if (alias.mode == CommandAlias.MODE_CLIENT) {
-            if (mAliasesStack.contains(alias))
-                throw new RuntimeException("Commands cannot be recursive");
-            varsCopy = new SimpleTextVariableList(vars);
+            synchronized (mAliasesStack) {
+                if (mAliasesStack.contains(alias))
+                    throw new RuntimeException("Commands cannot be recursive");
+            }
         }
 
         String[] argsVar = new String[args.length - 1];
         System.arraycopy(args, 1, argsVar, 0, argsVar.length);
-        vars.set(VAR_ARGS, Arrays.asList(argsVar), " ");
-        alias.getSyntaxParser().process(connectionData, args, 1, vars);
-        String processedText = processVariables(alias.text, vars);
+        varsCopy.set(VAR_ARGS, Arrays.asList(argsVar), " ");
+        alias.getSyntaxParser().process(connectionData, args, 1, varsCopy);
+        String processedText = processVariables(alias.text, varsCopy);
         if (alias.mode == CommandAlias.MODE_RAW) {
             return ProcessCommandResult.raw(processedText);
         } else if (alias.mode == CommandAlias.MODE_CLIENT) {
             if (processedText.startsWith("/"))
                 processedText = processedText.substring(1);
-            mAliasesStack.add(alias);
-            ProcessCommandResult ret = processCommand(connectionData, processedText, varsCopy);
-            mAliasesStack.remove(mAliasesStack.size() - 1);
-            if (ret == null)
-                throw new RuntimeException("Failed to process subcommand");
-            return ret;
+            synchronized (mAliasesStack) {
+                mAliasesStack.add(alias);
+            }
+            try {
+                ProcessCommandResult ret = processCommand(connectionData, processedText, varsCopy);
+                if (ret == null)
+                    throw new RuntimeException("Failed to process subcommand");
+                return ret;
+            } finally {
+                synchronized (mAliasesStack) {
+                    mAliasesStack.remove(mAliasesStack.size() - 1);
+                }
+            }
         } else if (alias.mode == CommandAlias.MODE_MESSAGE) {
-            String processedChannel = processVariables(alias.channel, vars);
+            String processedChannel = processVariables(alias.channel, varsCopy);
             return ProcessCommandResult.message(processedChannel, processedText);
         }
         throw new RuntimeException("Internal error");

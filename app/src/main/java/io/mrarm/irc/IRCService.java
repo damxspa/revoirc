@@ -43,7 +43,7 @@ public class IRCService extends Service implements ServerConnectionManager.Conne
     public static final int EXIT_ACTION_ID = 102; // 101 is taken by chat summary
     public static final String ACTION_START_FOREGROUND = "start_foreground";
 
-    private static final String IDLE_NOTIFICATION_CHANNEL = "IdleNotification";
+    public static final String IDLE_NOTIFICATION_CHANNEL = "IdleNotification";
 
     private final ConnectivityChangeReceiver mConnectivityReceiver = new ConnectivityChangeReceiver();
 
@@ -407,13 +407,17 @@ public class IRCService extends Service implements ServerConnectionManager.Conne
                         .setContentIntent(PendingIntent.getActivity(this, IDLE_NOTIFICATION_ID, mainIntent, PendingIntent.FLAG_CANCEL_CURRENT | getPendingIntentFlagsMutable()))
                         .addAction(R.drawable.ic_close, getString(R.string.action_exit), exitIntent)
                         .setSmallIcon(R.drawable.ic_server_connected);
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                    startForeground(IDLE_NOTIFICATION_ID, notification.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING);
-                } else {
-                    startForeground(IDLE_NOTIFICATION_ID, notification.build());
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                        startForeground(IDLE_NOTIFICATION_ID, notification.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING);
+                    } else {
+                        startForeground(IDLE_NOTIFICATION_ID, notification.build());
+                    }
+                    mIsForeground = true;
+                    mLastNotificationContent = notificationContent;
+                } catch (Exception e) {
+                    Log.e(TAG, "Failed to startForeground in onStartCommand", e);
                 }
-                mIsForeground = true;
-                mLastNotificationContent = notificationContent;
             }
         }
         return START_STICKY;
@@ -491,14 +495,19 @@ public class IRCService extends Service implements ServerConnectionManager.Conne
                     .setContentIntent(PendingIntent.getActivity(this, IDLE_NOTIFICATION_ID, mainIntent, PendingIntent.FLAG_CANCEL_CURRENT | getPendingIntentFlagsMutable()))
                     .addAction(R.drawable.ic_close, getString(R.string.action_exit), exitIntent)
                     .setSmallIcon(R.drawable.ic_server_connected);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                startForeground(IDLE_NOTIFICATION_ID, notification.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING);
-            } else {
-                startForeground(IDLE_NOTIFICATION_ID, notification.build());
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                    startForeground(IDLE_NOTIFICATION_ID, notification.build(), ServiceInfo.FOREGROUND_SERVICE_TYPE_REMOTE_MESSAGING);
+                } else {
+                    startForeground(IDLE_NOTIFICATION_ID, notification.build());
+                }
+                mIsForeground = true;
+                mLastNotificationContent = notificationContent;
+            } catch (Exception e) {
+                Log.e(TAG, "Failed to startForeground in updateNotification", e);
             }
-            mIsForeground = true;
-            mLastNotificationContent = notificationContent;
         }
+        updateWakeLock();
     }
 
     @Override

@@ -84,7 +84,7 @@ public class ServerConnectionInfo {
     private final List<InfoChangeListener> mInfoListeners = new ArrayList<>();
     private final List<ChannelListChangeListener> mChannelsListeners = new ArrayList<>();
     private int mCurrentReconnectAttempt = -1;
-    int mChatLogStorageUpdateCounter = 0;
+    final AtomicInteger mChatLogStorageUpdateCounter = new AtomicInteger();
     private final ChatUIData mChatUIData = new ChatUIData();
     private ChannelListListener mChannelListListener;
     private boolean mIsClosed = false;
@@ -761,6 +761,8 @@ public class ServerConnectionInfo {
 
     public boolean hasChannel(String channel) {
         synchronized (mLock) {
+            if (mChannels == null)
+                return false;
             for (String c : mChannels) {
                 if (c.equalsIgnoreCase(channel))
                     return true;
@@ -776,12 +778,16 @@ public class ServerConnectionInfo {
         synchronized (mLock) {
             mChannels = sortedChannels;
         }
-        synchronized (mChannelsListeners) {
+        try {
             mManager.notifyChannelListChanged(this, sortedChannels);
-            mManager.saveAutoconnectListAsync();
-            List<ChannelListChangeListener> listeners = new ArrayList<>(mChannelsListeners);
+            List<ChannelListChangeListener> listeners;
+            synchronized (mChannelsListeners) {
+                listeners = new ArrayList<>(mChannelsListeners);
+            }
             for (ChannelListChangeListener listener : listeners)
                 listener.onChannelListChanged(this, sortedChannels);
+        } finally {
+            mManager.saveAutoconnectListAsync();
         }
     }
 

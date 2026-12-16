@@ -53,14 +53,16 @@ public class UserAutoRunCommandHelper implements ServerConnectionInfo.ChannelLis
             vars.set(CommandAliasManager.VAR_MYNICK, mConnection.getUserNick());
             try {
                 String[] cmdp = cmd.split(" ");
-                if (cmdp[0].equalsIgnoreCase("wait")) {
-                    float time = Float.parseFloat(cmdp[1]) * 1000.f;
-                    int execStartI = i + 1;
-                    sHandler.postAtTime(() -> {
-                        executeUserCommands(cmds.subList(execStartI, cmds.size()));
-                    }, this, SystemClock.uptimeMillis() + Math.round(time));
-                    return;
-                } else if (cmdp[0].equalsIgnoreCase("wait-for")) {
+                if (cmdp[0].equalsIgnoreCase("wait") && cmdp.length > 1) {
+                    try {
+                        float time = Float.parseFloat(cmdp[1]) * 1000.f;
+                        int execStartI = i + 1;
+                        sHandler.postAtTime(() -> {
+                            executeUserCommands(cmds.subList(execStartI, cmds.size()));
+                        }, this, SystemClock.uptimeMillis() + Math.round(time));
+                        return;
+                    } catch (NumberFormatException ignored) {}
+                } else if (cmdp[0].equalsIgnoreCase("wait-for") && cmdp.length > 1) {
                     synchronized (mConnection) {
                         String chan = cmdp[1].toLowerCase();
                         if (mConnection.hasChannel(chan))

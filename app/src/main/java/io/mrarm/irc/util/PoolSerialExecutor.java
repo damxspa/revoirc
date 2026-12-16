@@ -76,8 +76,10 @@ public class PoolSerialExecutor implements ExecutorService {
     };
 
     private void checkTermination() {
-        if (mShutdown.get() && mQueue.isEmpty() && !mQueuedMainTask.get() && mRunningTasks.get() == 0) {
-            mTerminationLatch.countDown();
+        synchronized (this) {
+            if (mShutdown.get() && mQueue.isEmpty() && !mQueuedMainTask.get() && mRunningTasks.get() == 0) {
+                mTerminationLatch.countDown();
+            }
         }
     }
 
