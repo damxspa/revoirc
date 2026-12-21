@@ -191,6 +191,14 @@
             </intent-filter>
         </receiver>
         <receiver
+            android:name="io.mrarm.irc.ScreenStateReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.SCREEN_OFF" />
+                <action android:name="android.intent.action.SCREEN_ON" />
+            </intent-filter>
+        </receiver>
+        <receiver
             android:name=".DCCNotificationManager$ActionReceiver"
             android:exported="false" />
         <receiver
