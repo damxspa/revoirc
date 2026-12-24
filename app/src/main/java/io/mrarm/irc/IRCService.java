@@ -54,10 +54,6 @@ public class IRCService extends Service implements ServerConnectionManager.Conne
     private String mLastNotificationContent = "";
 
     private PowerManager.WakeLock mWakeLock;
-    private long mWakeLockAcquiredTime = 0;
-    private static final long WAKELOCK_MAX_HOLD_MS = 30 * 60 * 1000; // 30 minutes max
-    private Handler mWakeLockHandler;
-    private Runnable mWakeLockTimeoutRunnable;
 
     private ConnectivityManager.NetworkCallback mNetworkCallback;
 
@@ -140,9 +136,6 @@ public class IRCService extends Service implements ServerConnectionManager.Conne
     public void onCreate() {
         super.onCreate();
 
-        // Initialize WakeLock timeout handler
-        initWakeLockHandler();
-
         sInstance = this;
 
         updateWakeLock();
@@ -161,26 +154,6 @@ public class IRCService extends Service implements ServerConnectionManager.Conne
         registerNetworkCallback();
 
         ServerPingScheduler.getInstance(this).startIfEnabled();
-    }
-
-    private synchronized void initWakeLockHandler() {
-        mWakeLockHandler = new Handler(Looper.getMainLooper());
-        mWakeLockTimeoutRunnable = new Runnable() {
-            @Override
-            public void run() {
-                // 30-minute timeout - release wake lock if still held
-                if (mWakeLock != null && mWakeLock.isHeld()) {
-                    Log.i(TAG, "WakeLock auto-release timeout reached (30 min)");
-                    releaseWakeLock();
-                }
-            }
-        };
-    }
-
-    private synchronized void releaseWakeLockTimeout() {
-        if (mWakeLockHandler != null && mWakeLockTimeoutRunnable != null) {
-            mWakeLockHandler.removeCallbacks(mWakeLockTimeoutRunnable);
-        }
     }
 
     private void registerNetworkCallback() {
@@ -295,10 +268,6 @@ public class IRCService extends Service implements ServerConnectionManager.Conne
         }
         if (hasConnections) {
             acquireWakeLock();
-            // Ensure timeout is scheduled
-            if (mWakeLockHandler != null && mWakeLockTimeoutRunnable != null) {
-                mWakeLockHandler.postDelayed(mWakeLockTimeoutRunnable, WAKELOCK_MAX_HOLD_MS);
-            }
         } else {
             releaseWakeLock();
         }
@@ -314,12 +283,7 @@ public class IRCService extends Service implements ServerConnectionManager.Conne
         if (mWakeLock != null && !mWakeLock.isHeld()) {
             try {
                 mWakeLock.acquire();
-                mWakeLockAcquiredTime = System.currentTimeMillis();
                 Log.i(TAG, "WakeLock acquired for IRCService");
-                // Schedule auto-release after 30 minutes
-                if (mWakeLockHandler != null && mWakeLockTimeoutRunnable != null) {
-                    mWakeLockHandler.postDelayed(mWakeLockTimeoutRunnable, WAKELOCK_MAX_HOLD_MS);
-                }
             } catch (Exception e) {
                 Log.e(TAG, "Failed to acquire wake lock", e);
             }
@@ -330,7 +294,6 @@ public class IRCService extends Service implements ServerConnectionManager.Conne
         if (mWakeLock != null && mWakeLock.isHeld()) {
             try {
                 mWakeLock.release();
-                mWakeLockAcquiredTime = 0;
                 Log.i(TAG, "WakeLock released for IRCService");
             } catch (Exception e) {
                 Log.e(TAG, "Failed to release wake lock", e);
@@ -341,8 +304,6 @@ public class IRCService extends Service implements ServerConnectionManager.Conne
     @Override
     public void onDestroy() {
         super.onDestroy();
-
-        releaseWakeLockTimeout();
 
         sInstance = null;
 
@@ -368,7 +329,6 @@ public class IRCService extends Service implements ServerConnectionManager.Conne
     public void onTaskRemoved(Intent rootIntent) {
         super.onTaskRemoved(rootIntent);
         // App removed from recents - release wake lock
-        releaseWakeLockTimeout();
         releaseWakeLock();
     }
 
